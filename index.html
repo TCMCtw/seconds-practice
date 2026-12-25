@@ -155,7 +155,13 @@
   .adv-row{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13.5px;flex-wrap:wrap;}
   .adv-row label{flex:0 0 100%;}
   .adv-row input[type=range]{flex:1;min-width:140px;accent-color:var(--teal-bright);}
-  .adv-row select{font-size:14px;padding:6px 8px;border-radius:8px;}
+  .sensitivity-range{width:100%;display:grid;gap:6px;}
+  .sensitivity-range input[type=range]{width:100%;margin:0;min-height:30px;}
+  .sensitivity-ticks{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;color:var(--muted);font-size:12.5px;}
+  .sensitivity-ticks span:nth-child(2){text-align:center;}
+  .sensitivity-ticks span:last-child{text-align:right;}
+  .sensitivity-ticks .active{color:var(--teal-bright);font-weight:700;}
+  .sensitivity-range .note{margin-top:0;}
   .adv-val{min-width:70px;text-align:right;font-variant-numeric:tabular-nums;}
   .etnote{font-size:15px;color:var(--paper);line-height:1.6;margin-top:8px;padding:8px 10px;border-left:3px solid var(--gold);background:rgba(232,163,61,.10);border-radius:4px;}
   .etnote:empty{display:none;}
@@ -285,7 +291,13 @@
         <div class="adv-row"><label id="advTolSlider1L" for="advTolSlider1"></label><input type="range" id="advTolSlider1" min="1" max="20" step="0.5" oninput="onAdv()"><span class="adv-val" id="advTolSlider1V"></span></div>
         <div class="adv-row"><label id="advTolSliderL" for="advTolSlider"></label><input type="range" id="advTolSlider" min="1" max="20" step="0.5" oninput="onAdv()"><span class="adv-val" id="advTolSliderV"></span></div>
         <div class="adv-row"><label id="advRangeL" for="advRange"></label><input type="range" id="advRange" oninput="onAdv()"><span class="adv-val" id="advRangeV"></span></div>
-        <div class="adv-row"><label id="advSmoothL" for="advSmooth"></label><select id="advSmooth" onchange="onAdv()"></select></div>
+        <div class="adv-row"><label id="advSmoothL" for="advSmooth"></label>
+          <div class="sensitivity-range">
+            <input type="range" id="advSmooth" min="1" max="5" step="2" value="3" aria-describedby="advSmoothHint" oninput="onAdv()">
+            <div class="sensitivity-ticks" aria-hidden="true"><span data-smooth="1"></span><span data-smooth="3"></span><span data-smooth="5"></span></div>
+            <span class="note" id="advSmoothHint"></span>
+          </div>
+        </div>
         <div class="adv-row"><label id="advRatioL" for="advRatio"></label><input type="range" id="advRatio" oninput="onAdv()"><span class="adv-val" id="advRatioV"></span></div>
         <button class="btn btn-ghost" id="advReset" onclick="resetAdv()" style="margin-top:10px"></button>
         <div class="note" id="advNote"></div>
@@ -295,7 +307,7 @@
   <footer>
     <span id="txtFooter1"></span><br>
     <span id="txtFooter2">台灣合唱音樂中心製作 · 練唱室 Practice Room</span><br>
-    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.4.2(原型)</span><br>
+    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.4.3(原型)</span><br>
     <span>© 2026 TCMC · <a href="https://creativecommons.org/licenses/by-nc/4.0/" style="color:inherit">CC BY-NC 4.0</a> · 教學使用不限收費，詳見 <a href="https://tcmctw.github.io/" style="color:inherit">tcmctw.github.io</a></span>
   </footer>
 
@@ -743,11 +755,12 @@ const CONFIG = {
   SING_TRACE_SEC: 8,
   SING_TRACE_MIN_VIEW: 100,
   SING_RMS_MIN: 0.0003,
-  SING_SMOOTH_DEFAULT: 3,
+  SING_SMOOTH_DEFAULT: 3,  // Live pitch only.
+  SING_RESULT_SMOOTH: 3,  // Keep the previous default for the result chart.
   SING_SMOOTH_OPTIONS: [1, 3, 5],
   SING_TOLC_MIN: 5, SING_TOLC_MAX: 200, SING_TOLC_STEP: 5,
   SING_RATIO_MIN: 0.5, SING_RATIO_MAX: 0.95, SING_RATIO_STEP: 0.05,
-  APP_VERSION: 'v1.4.2',
+  APP_VERSION: 'v1.4.3',
   DIAG_MIN_FRAMES: 20,
   DIAG_QUIET_PCT: 0.5,
   DIAG_VOICE_PCT: 0.4,
@@ -834,7 +847,7 @@ const I18N = {
     singStart: '開始唱', singStop: '確定，結束本題',
     advTitle: '進階設定(可不動)',
     advRange: '容許範圍', advRangeUnit: 'cent',
-    advSmooth: '線的平滑程度', advSmoothOff: '關閉', advSmoothN: (n) => `${n} 點`,
+    advSmooth: '聲線靈敏度', advSmoothHelp: '只影響即時音高線，不影響評分。', advSmoothChoices: {1:'靈敏', 3:'中等', 5:'平滑'},
     advRatio: '及格比例',
     advReset: '恢復預設值',
     advNote: '容許範圍和及格比例會改變計分標準:綠色帶就是判分用的容差,帶內算準、帶外算偏。線的平滑只改變線的樣子,計分永遠用原始音高,不會因為平滑而放水;在綠色帶邊界附近,線條會改用原始位置,不會被平滑畫到錯誤的一側。唱的途中也可以調,按停止時用最後的設定計分。這些設定只在這次打開頁面有效。',
@@ -956,7 +969,7 @@ const I18N = {
     singStart: 'Start singing', singStop: 'Confirm and finish',
     advTitle: 'Advanced settings (optional)',
     advRange: 'Allowed range ±', advRangeUnit: 'cents',
-    advSmooth: 'Line smoothing', advSmoothOff: 'Off', advSmoothN: (n) => `${n} points`,
+    advSmooth: 'Pitch line sensitivity', advSmoothHelp: 'Live display only. Does not affect scoring.', advSmoothChoices: {1:'Sensitive', 3:'Medium', 5:'Smooth'},
     advRatio: 'Pass ratio',
     advReset: 'Reset to defaults',
     advNote: 'Allowed range and pass ratio set the scoring standard: the green band IS the scoring tolerance — inside the band counts as in tune, outside as off. Line smoothing only changes how the line looks; scoring always uses the raw pitch, so smoothing never makes passing easier. Near the band edge the line is drawn at the raw position instead, so smoothing never paints it on the wrong side. You can change them while singing; the result at Stop uses the settings at that moment. Settings last only until you close or reload this page.',
@@ -2139,14 +2152,10 @@ function singTick(){
   }
   singCentsNow = (freq && singTarget) ? 1200 * Math.log2(freq / singTarget) : null;
   if(singCentsNow !== null){ singLastPitchMs = performance.now(); } // 只認新鮮音高:按「下一步」當下必須真的還在唱 only fresh pitch counts for advancing
-  // 畫面平滑(只影響線的顯示);計分用原始音高 display-only smoothing; scoring uses raw pitch
-  let disp = singCentsNow;
-  if(singCentsNow !== null && SET.smooth > 1){
-    const win = [singCentsNow];
-    for(let i = singTrace.length - 1; i >= 0 && win.length < SET.smooth; i--){ if(singTrace[i].c !== null){ win.push(singTrace[i].c); } }
-    win.sort((a,b)=>a-b); disp = win[Math.floor(win.length/2)];
-  }
-  singTrace.push({ t: tSec, c: singCentsNow, d: disp, hz: freq || null });
+  // Store the prior, fixed smoothing for the results chart. Scoring uses the raw frame above.
+  const point = { t: tSec, c: singCentsNow, d: singCentsNow, hz: freq || null };
+  singTrace.push(point);
+  point.d = pitchDisplayMedian(singTrace, singTrace.length - 1, CONFIG.SING_RESULT_SMOOTH);
   while(singTrace.length && singTrace[0].t < tSec - CONFIG.SING_TRACE_SEC){ singTrace.shift(); }
   drawPitch();
 }
@@ -2174,6 +2183,16 @@ function onLineToggle(){
 function applyLineVisibility(){
   document.getElementById('pitchWrap').style.display = state.showLine ? '' : 'none'; // Checkbox controls the voice trace in every stage.
   drawPitch();
+}
+function pitchDisplayMedian(points, index, n){
+  const current = points[index].c;
+  if(current === null || n <= 1){ return current; }
+  const win = [current];
+  for(let i = index - 1; i >= 0 && win.length < n; i--){
+    if(points[i].c !== null){ win.push(points[i].c); }
+  }
+  win.sort((a,b)=>a-b);
+  return win[Math.floor(win.length/2)];
 }
 function drawPitch(){
   const cv = document.getElementById('pitchCanvas');
@@ -2208,16 +2227,18 @@ function drawPitch(){
     if(!singTrace.length){ return; }
     const now = singTrace[singTrace.length-1].t;
     const x = tt => w - (now - tt) / CONFIG.SING_TRACE_SEC * w;
-    // 與下方停止後的揭示版同一種畫法:平滑值跨過帶緣時該點改用原始值畫,線段在帶緣切開,綠=帶內、橘=帶外;計分仍用原始值
-    // same drawing as the post-stop view below: plot the raw value where smoothing crosses a band edge,
-    // split segments at the edges, green = inside, amber = outside; scoring still uses raw frames
-    const yd = p => y((Math.abs(p.c) <= tol) === (Math.abs(p.d) <= tol) ? p.d : p.c);
+    // Recalculate the live view from raw points so a setting change updates the line immediately.
+    // A point stays on the same side of the tolerance boundary as its raw reading.
+    const yd = (point, index) => {
+      const smoothed = pitchDisplayMedian(singTrace, index, SET.smooth);
+      return y((Math.abs(point.c) <= tol) === (Math.abs(smoothed) <= tol) ? smoothed : point.c);
+    };
     g.lineWidth = 3; g.lineCap = 'round';
     const yTop = y(tol), yBot = y(-tol); // y 軸向下:yTop 是上緣、yBot 是下緣 y axis points down: yTop is the upper edge
     for(let i = 1; i < singTrace.length; i++){
       const a = singTrace[i-1], b = singTrace[i];
       if(a.c === null || b.c === null){ continue; }
-      const x0 = x(a.t), y0 = yd(a), x1 = x(b.t), y1 = yd(b);
+      const x0 = x(a.t), y0 = yd(a,i-1), x1 = x(b.t), y1 = yd(b,i);
       const cuts = [0, 1];
       [yTop, yBot].forEach(ye => { if((y0 - ye) * (y1 - ye) < 0){ cuts.push((ye - y0) / (y1 - y0)); } });
       cuts.sort((p, q) => p - q);
@@ -2640,10 +2661,14 @@ function syncAdv(){
   document.getElementById('advRatio').value=Math.round(SET.ratio*100);
   document.getElementById('advRangeV').textContent='±'+SET.tolCents+' cent';
   document.getElementById('advRatioV').textContent=Math.round(SET.ratio*100)+'%';
-  const sel=document.getElementById('advSmooth');
-  sel.innerHTML='';
-  CONFIG.SING_SMOOTH_OPTIONS.forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n===1?t('advSmoothOff'):t('advSmoothN')(n);sel.appendChild(o);});
-  sel.value=SET.smooth;
+  const sensitivity = document.getElementById('advSmooth'), choices = t('advSmoothChoices');
+  sensitivity.value = SET.smooth;
+  sensitivity.setAttribute('aria-valuetext', choices[SET.smooth]);
+  document.querySelectorAll('.sensitivity-ticks [data-smooth]').forEach(tick => {
+    const value = Number(tick.dataset.smooth);
+    tick.textContent = choices[value];
+    tick.classList.toggle('active', value === SET.smooth);
+  });
 }
 function onAdv(){
   SET.tolSlider1=+document.getElementById('advTolSlider1').value;
@@ -2692,6 +2717,7 @@ function applyLang(){
   document.getElementById('advTolSliderL').textContent=t('advTolSlider');
   document.getElementById('advRangeL').textContent=t('advRange');
   document.getElementById('advSmoothL').textContent=t('advSmooth');
+  document.getElementById('advSmoothHint').textContent=t('advSmoothHelp');
   document.getElementById('advRatioL').textContent=t('advRatio');
   syncAdv();
   document.getElementById('txtLineToggle').textContent = t('lineToggle');
