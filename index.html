@@ -286,7 +286,7 @@
   <footer>
     <span id="txtFooter1"></span><br>
     <span id="txtFooter2">台灣合唱音樂中心製作 · 練唱室 Practice Room</span><br>
-    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.3(原型)</span><br>
+    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.4(原型)</span><br>
     <span>© 2026 TCMC · <a href="https://creativecommons.org/licenses/by-nc/4.0/" style="color:inherit">CC BY-NC 4.0</a> · 教學使用不限收費，詳見 <a href="https://tcmctw.github.io/" style="color:inherit">tcmctw.github.io</a></span>
   </footer>
 
@@ -738,7 +738,7 @@ const CONFIG = {
   SING_SMOOTH_OPTIONS: [1, 3, 5],
   SING_TOLC_MIN: 5, SING_TOLC_MAX: 200, SING_TOLC_STEP: 5,
   SING_RATIO_MIN: 0.5, SING_RATIO_MAX: 0.95, SING_RATIO_STEP: 0.05,
-  APP_VERSION: 'v1.3',
+  APP_VERSION: 'v1.4',
   DIAG_MIN_FRAMES: 20,
   DIAG_QUIET_PCT: 0.5,
   DIAG_VOICE_PCT: 0.4,
@@ -1224,15 +1224,44 @@ let singGateHintUntil = 0; // 按「確定，唱…」但二度未過時,短暫�
 let singMonitor = null, singTrace = [], singCentsNow = null, singLastPitchMs = 0;
 let singTimer = null, singSession = null, singTarget = 0, singStartMs = 0;
 
+function resumeAudio(c){
+  try { return Promise.resolve(c.resume()).catch(() => {}); } catch(e){ return Promise.resolve(); }
+}
 function ensureCtx(){
   if(!ctx){
-    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); // 最低延遲 lowest practical latency
-    master = ctx.createGain();
+    const c = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    ctx = c;
+    master = c.createGain();
     master.gain.value = 0;
-    master.connect(ctx.destination);
-    ctx.onstatechange = () => { if(ctx.state === 'suspended' || ctx.state === 'interrupted'){ try{ ctx.resume(); }catch(e){} } };
+    master.connect(c.destination);
+    c.onstatechange = () => {
+      if(c === ctx && (c.state === 'suspended' || c.state === 'interrupted')){ resumeAudio(c); }
+    };
   }
-  if(ctx.state === 'suspended'){ ctx.resume(); }
+  if(ctx.state === 'suspended' || ctx.state === 'interrupted'){ resumeAudio(ctx); }
+  return ctx;
+}
+
+function freshAudio(){
+  const old = ctx;
+  if(old){
+    old.onstatechange = null;
+    if(refVoice){ try{ refVoice.stop(); }catch(e){} refVoice = null; }
+    if(adjVoice){ try{ adjVoice.stop(); }catch(e){} adjVoice = null; }
+    try{ master.disconnect(); }catch(e){}
+    if(old.state !== 'closed'){ try { Promise.resolve(old.close()).catch(() => {}); } catch(e){} }
+  }
+  ctx = null; master = null;
+  return ensureCtx();
+}
+
+async function audioReady(c){
+  const t = c.currentTime, deadline = performance.now() + 2000;
+  while(c === ctx && performance.now() < deadline){
+    if(c.state === 'running' && c.currentTime > t){ return true; }
+    await new Promise(ok => setTimeout(ok, 20));
+  }
+  return false;
 }
 
 function makeVoice(level){
@@ -1584,8 +1613,8 @@ function applyFreqs(glide){
 // v0.1:二度/三度不套用音量差(v2.7 的 -4 dB 只屬於五度) no per-practice level offset in v0.1 (the -4 dB was fifth-specific)
 function adjVoiceLevel(){ return 1; }
 function togglePlay(){
-  ensureCtx();
   if(!state.playing){
+    freshAudio();
     refVoice = makeVoice();
     adjVoice = makeVoice(adjVoiceLevel());
     applyFreqs(false);
@@ -1783,8 +1812,8 @@ let demoBusy = false;
 function playDemo(part){
   part = part || 1;
   if(demoBusy || state.singing){ return; }
-  ensureCtx();
   if(state.playing){ togglePlay(); }
+  freshAudio();
   demoBusy = true; updateDemoUI(part); updateTransport();
   const e = ex(), f0 = baseFreq();
   const bus = ctx.createGain(); bus.gain.value = 0; bus.connect(ctx.destination);
@@ -1899,6 +1928,7 @@ function singGoThird(){
   updateReadout();
 }
 async function toggleSing(){
+  if(demoBusy){ return; }
   if(state.singing && singPause){ await redoSecond(); return; }
   if(state.singing){ finishSing(); return; }
   if(singStarting){ return; } // 等待麥克風授權時忽略重複點擊 ignore repeat taps while waiting for mic permission
@@ -1914,8 +1944,7 @@ async function prepMic(){
     showSingResult(false, t('singMicDenied'), '');
     return;
   }
-  ensureCtx();
-  if(ctx.state !== 'running'){ try{ await ctx.resume(); }catch(e){} }
+  const prepContext = (state.playing || demoBusy) ? ensureCtx() : freshAudio();
   micPrepping = true; updateSingUI();
   try{
     singStream = await navigator.mediaDevices.getUserMedia({
@@ -1929,8 +1958,9 @@ async function prepMic(){
   }
   // v2.3: 等到真的收到聲音(peak>0)才算就緒;Safari 允許權限後要過一下才把麥克風接上,只等 getUserMedia resolve 會留下一段無聲窗口 only call it ready once real samples arrive (peak>0); Safari takes a moment to attach the mic after permission, so resolving getUserMedia alone leaves a dead window
   try{
-    const src = ctx.createMediaStreamSource(singStream);
-    const an = ctx.createAnalyser(); an.fftSize = 2048;
+    const c = prepContext === ctx ? prepContext : ctx;
+    const src = c.createMediaStreamSource(singStream);
+    const an = c.createAnalyser(); an.fftSize = 2048;
     src.connect(an);
     const buf = new Float32Array(an.fftSize);
     const deadline = performance.now() + 5000; // 最多等 5 秒,等不到也放行(可能是極安靜環境) give up after 5 s (very quiet room)
@@ -1950,7 +1980,8 @@ async function prepMic(){
   updateSingUI();
 }
 async function startSingInner(){
-  ensureCtx();
+  const c = freshAudio();
+  state.playing = false;
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     showSingResult(false, t('singMicDenied'), '');
     return;
@@ -1964,7 +1995,14 @@ async function startSingInner(){
         audio: { echoCancellation: CONFIG.SING_MIC_ECHO_CANCELLATION, noiseSuppression: CONFIG.SING_MIC_NOISE_SUPPRESSION, autoGainControl: CONFIG.SING_MIC_AUTO_GAIN }
       });
     }
-    if(ctx.state !== 'running'){ try{ await ctx.resume(); }catch(e){} }
+    if(!await audioReady(c)){
+      if(c === ctx){
+        if(micLive()) singIdleTimer = setTimeout(releaseMic, 60000);
+        showSingResult(false, document.documentElement.lang === 'en' ? 'Audio is not ready. Press Start again.' : '音訊尚未就緒，請再按開始。', '');
+      }
+      return;
+    }
+    if(state.mode !== 'sing' || !micLive()){ return; }
   }catch(err){
     showSingResult(false, (err && err.name === 'NotFoundError') ? t('singMicNone') : t('singMicDenied'), '');
     return;
