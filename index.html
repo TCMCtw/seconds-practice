@@ -93,6 +93,7 @@
   .btn-ghost{background:rgba(255,255,255,0.06);color:var(--paper);border:1px solid rgba(234,242,241,0.18);}
   .btn-ghost.on{background:rgba(232,163,61,0.22);border-color:var(--gold);color:#fff;}
   .btn:disabled{opacity:.35;cursor:not-allowed;}
+  #btnSing.btn-stop:disabled{background:#354043;color:#a9b2b3;border-color:#4d585b;opacity:1;}
 
   .status-line{
     margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;
@@ -157,8 +158,7 @@
   .adv-row input[type=range]{flex:1;min-width:140px;accent-color:var(--teal-bright);}
   .sensitivity-range{width:100%;display:grid;gap:6px;}
   .sensitivity-range input[type=range]{width:100%;margin:0;min-height:30px;}
-  .sensitivity-ticks{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;color:var(--muted);font-size:12.5px;}
-  .sensitivity-ticks span:nth-child(2){text-align:center;}
+  .sensitivity-ticks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;color:var(--muted);font-size:12.5px;}
   .sensitivity-ticks span:last-child{text-align:right;}
   .sensitivity-ticks .active{color:var(--teal-bright);font-weight:700;}
   .sensitivity-range .note{margin-top:0;}
@@ -194,6 +194,29 @@
     #tuneSlider::-webkit-slider-thumb{width:44px;height:44px;margin-top:-18px;}
     #tuneSlider::-moz-range-thumb{width:40px;height:40px;}
   }
+  .vl-summary{margin-top:16px;padding-top:12px;border-top:1px solid rgba(234,242,241,.18);}
+  .vl-summary h3{font-size:15px;line-height:1.35;color:var(--paper);margin:0 0 6px;}
+  .vl-key{display:flex;gap:5px 14px;flex-wrap:wrap;color:var(--paper);font-size:11.5px;margin:0 0 8px;}
+  .vl-key span{display:inline-flex;align-items:center;gap:5px;}
+  .vl-key i{width:14px;display:inline-block;border-top:2px solid #fff;}
+  .vl-key i.vl-target{border-color:var(--gold);}
+  .vl-key i.vl-band{border-top:5px solid #37aa81;}
+  .vl-grid{display:grid;grid-template-columns:52px minmax(0,1fr);overflow:hidden;border:1px solid rgba(234,242,241,.15);border-radius:8px;background:#20292d;}
+  .vl-grid canvas{display:block;max-width:100%;}
+  .vl-axis{width:52px;height:166px;}
+  .vl-chart-body{position:relative;min-width:0;}
+  .vl-plot{width:100%;height:166px;}
+  .vl-scroll{overflow-x:auto;overflow-y:hidden;height:18px;scrollbar-width:thin;}
+  .vl-scroll:focus-visible{outline:1px solid var(--gold);outline-offset:-2px;}
+  .vl-scroll > div{height:1px;}
+  .vl-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;}
+  .vl-actions button{min-height:36px;padding:4px 9px;font-size:12px;}
+  .vl-detail{margin-top:8px;}
+  .vl-chart-body{touch-action:pan-y;}
+  .sing-review-feedback{margin-top:12px;padding:10px 12px;border:1px solid rgba(234,242,241,.18);border-radius:10px;color:var(--paper);background:rgba(234,242,241,.04);}
+  .sing-review-feedback[data-kind=pass]{color:#a5f2c1;background:rgba(51,209,122,.14);border-color:rgba(51,209,122,.5);}
+  .sing-review-feedback[data-kind=retry]{color:#ffd08d;background:rgba(232,163,61,.12);border-color:rgba(232,163,61,.4);}
+  .sing-review-feedback strong{font-size:1rem;line-height:1.5;}
 </style>
 <div class="wrap">
 
@@ -271,19 +294,37 @@
       <div class="note" id="readoutSing" style="margin-bottom:10px;line-height:1.7;"></div>
       <label class="line-toggle"><input type="checkbox" id="chkLine" onchange="onLineToggle()"><span id="txtLineToggle"></span></label>
       <div class="pitch-wrap" id="pitchWrap"><canvas id="pitchCanvas"></canvas></div>
+      <div class="sing-review-feedback" id="singReviewFeedback" role="status" hidden><strong id="singReviewBadge"></strong></div>
+        <section class="vl-summary" id="vlSummary" hidden aria-labelledby="vlTitle">
+          <h3 id="vlTitle">聲線圖</h3>
+          <p class="vl-key"><span><i></i><span id="vlSung"></span></span><span><i class="vl-target"></i><span id="vlRef"></span></span><span><i class="vl-band"></i><span id="vlTol"></span></span></p>
+          <div class="vl-grid">
+            <canvas class="vl-axis" id="vlAxis" aria-hidden="true"></canvas>
+            <div class="vl-chart-body" id="vlChartBody">
+              <canvas class="vl-plot" id="vlPlot" role="img" aria-describedby="vlDetail"></canvas>
+              <div class="vl-scroll" id="vlScroll" tabindex="0" role="region"><div id="vlTrack"></div></div>
+            </div>
+          </div>
+          <div class="vl-actions">
+            <button class="btn btn-ghost" type="button" id="vlPrev"></button>
+            <button class="btn btn-ghost" type="button" id="vlNext"></button>
+            <button class="btn btn-ghost" type="button" id="vlZoom" aria-pressed="false"></button>
+          </div>
+          <p class="note vl-detail" id="vlDetail"></p>
+        </section>
+        <div id="singReviewActions" style="display:none;margin-top:12px;">
+          <p class="note" id="singReviewHint" role="status"></p>
+          <div class="transport">
+            <button class="btn btn-ghost" id="btnSingResume" onclick="resumeSingReview()"></button>
+            <button class="btn btn-primary" id="btnSingDone" onclick="confirmSingReview()"></button>
+          </div>
+        </div>
       <button class="btn btn-ghost" id="btnDiagReport" onclick="downloadDiagReport()" style="margin-top:8px;"></button>
 
       <div class="progress" style="margin-top:14px;"><div id="singProgress"></div></div>
       <div class="result" id="singResult">
         <div class="verdict" id="singVerdict"></div>
         <div class="detail" id="singDetail"></div>
-        <div id="singReviewActions" style="display:none;margin-top:12px;">
-          <p class="note" id="singReviewHint"></p>
-          <div class="transport">
-            <button class="btn btn-primary" id="btnSingResume" onclick="resumeSingReview()"></button>
-            <button class="btn btn-ghost" id="btnSingDone" onclick="closeSingReview(true)"></button>
-          </div>
-        </div>
       </div>
     </div>
       <details class="adv" id="advBox">
@@ -293,8 +334,8 @@
         <div class="adv-row"><label id="advRangeL" for="advRange"></label><input type="range" id="advRange" oninput="onAdv()"><span class="adv-val" id="advRangeV"></span></div>
         <div class="adv-row"><label id="advSmoothL" for="advSmooth"></label>
           <div class="sensitivity-range">
-            <input type="range" id="advSmooth" min="1" max="5" step="2" value="3" aria-describedby="advSmoothHint" oninput="onAdv()">
-            <div class="sensitivity-ticks" aria-hidden="true"><span data-smooth="1"></span><span data-smooth="3"></span><span data-smooth="5"></span></div>
+            <input type="range" id="advSmooth" min="0" max="1" step="1" value="0" aria-describedby="advSmoothHint" oninput="onAdv()">
+            <div class="sensitivity-ticks" aria-hidden="true"><span data-smooth="5"></span><span data-smooth="10"></span></div>
             <span class="note" id="advSmoothHint"></span>
           </div>
         </div>
@@ -307,7 +348,7 @@
   <footer>
     <span id="txtFooter1"></span><br>
     <span id="txtFooter2">台灣合唱音樂中心製作 · 練唱室 Practice Room</span><br>
-    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.4.3(原型)</span><br>
+    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.5.0(原型)</span><br>
     <span>© 2026 TCMC · <a href="https://creativecommons.org/licenses/by-nc/4.0/" style="color:inherit">CC BY-NC 4.0</a> · 教學使用不限收費，詳見 <a href="https://tcmctw.github.io/" style="color:inherit">tcmctw.github.io</a></span>
   </footer>
 
@@ -741,26 +782,27 @@ const CONFIG = {
   GLIDE_SEC: 0.03,
   SING_GATE_FRESH_MS: 400, // 進第二步時,最近一次有效音高必須在這個時間內 max age of the latest voiced reading when advancing to step 2
   FADE_SEC: 0.25,
-  SING_TOLERANCE_CENTS: 15,
+  SING_TOLERANCE_CENTS: 20,
   SING_PASS_RATIO: 0.70,
   SING_FRAME_MS: 50,
   SING_ONSET_FRAMES: 3,
   SING_SETTLE_SEC: 0.3,
+  SING_STEP2_INPUT_CLEAR_MS: 250,
   SING_MIN_COUNTED_FRAMES: 10,
   SING_MONITOR_GAIN: 1.0,
   SING_MIC_ECHO_CANCELLATION: false,
   SING_MIC_NOISE_SUPPRESSION: false,
   SING_MIC_AUTO_GAIN: false,
-  SING_LINE_DEFAULT: false,
+  SING_LINE_DEFAULT: true,
   SING_TRACE_SEC: 8,
   SING_TRACE_MIN_VIEW: 100,
   SING_RMS_MIN: 0.0003,
-  SING_SMOOTH_DEFAULT: 3,  // Live pitch only.
+  SING_SMOOTH_DEFAULT: 5,  // Live pitch only.
   SING_RESULT_SMOOTH: 3,  // Keep the previous default for the result chart.
-  SING_SMOOTH_OPTIONS: [1, 3, 5],
+  SING_SMOOTH_OPTIONS: [5, 10],
   SING_TOLC_MIN: 5, SING_TOLC_MAX: 200, SING_TOLC_STEP: 5,
   SING_RATIO_MIN: 0.5, SING_RATIO_MAX: 0.95, SING_RATIO_STEP: 0.05,
-  APP_VERSION: 'v1.4.3',
+  APP_VERSION: 'v1.5.0',
   DIAG_MIN_FRAMES: 20,
   DIAG_QUIET_PCT: 0.5,
   DIAG_VOICE_PCT: 0.4,
@@ -844,22 +886,22 @@ const I18N = {
     abCorrect: '正確答案',
     modeSlider: '滑桿調音', modeSing: '開口唱',
     sliderFlow: (next, demo) => `滑桿一開始只判二度。按「確定」通過後，再按「${next}」才能調下一個音。二度通過後才會開放「${demo}」。`,
-    singStart: '開始唱', singStop: '確定，結束本題',
+    singStart: '開始唱', singStop: '停止',
     advTitle: '進階設定(可不動)',
     advRange: '容許範圍', advRangeUnit: 'cent',
-    advSmooth: '聲線靈敏度', advSmoothHelp: '只影響即時音高線，不影響評分。', advSmoothChoices: {1:'靈敏', 3:'中等', 5:'平滑'},
+    advSmooth: '聲線靈敏度', advSmoothHelp: '只影響即時音高線，不影響評分。', advSmoothChoices: {5:'平滑', 10:'超平滑'},
     advRatio: '及格比例',
     advReset: '恢復預設值',
     advNote: '容許範圍和及格比例會改變計分標準:綠色帶就是判分用的容差,帶內算準、帶外算偏。線的平滑只改變線的樣子,計分永遠用原始音高,不會因為平滑而放水;在綠色帶邊界附近,線條會改用原始位置,不會被平滑畫到錯誤的一側。唱的途中也可以調,按停止時用最後的設定計分。這些設定只在這次打開頁面有效。',
-    get singInstruction(){ return `先按「開啟麥克風」並允許權限,看到「麥克風已就緒」再按「開始唱」:先聽固定音,準備好再開口,${t('prac')[state.practice].singTarget}偵測到你的聲音才開始計算,沒有時間限制,唱完按「停止」。從開口到停止,至少 ${Math.round(SET.ratio*100)}% 的時間音高在容差帶內(綠色帶,±${currentTolCents()} cent)就過關;開口後最前面約 ${CONFIG.SING_SETTLE_SEC} 秒不計。你的聲音會即時送進耳機,和固定音混在一起,讓你聽出拍音:準不準主要靠聽:理想上,唱到拍音消失就是對齊;但聽不到拍音也可能是音量差太多或相關泛音太弱,不確定時可以打開音高線對照。必須戴耳機:不戴耳機,喇叭的聲音會被麥克風收進去,造成嘯叫。也可以打開「顯示音高線」(預設關閉):唱歌時顯示目標線(中間橫線)、淡色容差帶(±${currentTolCents()} cent)和你的音高線:帶內綠色、帶外橘色,線上方=偏高、下方=偏低;誤差數值與對錯判定確定結束後才顯示。`; },
-    lineToggle: '顯示音高線(唱歌時顯示目標線、容許範圍和你的音高:範圍內綠色、超出橘色;確定後才顯示數值與判定)',
+    get singInstruction(){ return `先按「開啟麥克風」並允許權限,看到「麥克風已就緒」再按「開始唱」:先聽固定音,準備好再開口,${t('prac')[state.practice].singTarget}偵測到你的聲音才開始計算,沒有時間限制,唱完按「停止」。從開口到停止,至少 ${Math.round(SET.ratio*100)}% 的時間音高在容差帶內(綠色帶,±${currentTolCents()} cent)就過關;開口後最前面約 ${CONFIG.SING_SETTLE_SEC} 秒不計。你的聲音會即時送進耳機,和固定音混在一起,讓你聽出拍音:準不準主要靠聽:理想上,唱到拍音消失就是對齊;但聽不到拍音也可能是音量差太多或相關泛音太弱,不確定時可以打開音高線對照。必須戴耳機:不戴耳機,喇叭的聲音會被麥克風收進去,造成嘯叫。音高線預設開啟。想進一步練耳朵，可以取消勾選「顯示音高線」，只靠聽覺判斷。`; },
+    lineToggle: '顯示音高線（預設開啟；關掉可進一步練耳朵）',
     lineLabelSharp: '偏高', lineLabelFlat: '偏低', lineLabelTarget: '目標',
     micOpen: '開啟麥克風', micPrep: '麥克風準備中…', micReady: '麥克風已就緒',
     singLiveNeedMic: '先按「開啟麥克風」並允許權限,看到「麥克風已就緒」後再按「開始唱」。',
     singLiveReady: '麥克風已就緒。按下「開始唱」,聽到固定音後再開口。',
     singLiveWaiting: '等你開口…(偵測到聲音才開始計算)',
     get singGateHint(){ return `二度還沒進容許範圍:先把音唱進綠色帶(±${currentTolCents()} cent),再進下一步。`; },
-    singLiveListening: '計算中…請持續唱同一個音,唱完按「確定，結束本題」',
+    singLiveListening: '計算中…請持續唱同一個音；唱完按「停止」看聲線圖。',
     singLivePct: (p) => `目前 ${p}% 在容差內(過關 ${Math.round(SET.ratio*100)}%)`,
     singNoVoice: '唱得不夠久(或不夠大聲),沒辦法判斷。請開口後多唱一下再按確定。',
     singPass: (p) => `過關!${p}% 的時間在容差帶內(±${currentTolCents()} cent;標準 ${Math.round(SET.ratio*100)}%)。`,
@@ -901,7 +943,7 @@ const I18N = {
     repStepNoVoice: (name) => `${name}:這段幾乎沒有收到可以判斷的聲音。`,
     repStepShort: (name) => `${name}:收到的聲音太短,無法判定。`,
     repStepPending: (name) => `${name}:還沒唱。`,
-    repFoot: '調到沒拍音 · 練唱室 Practice Room',
+    repFoot: '大小二度練習 · 練唱室 Practice Room',
     repDownloaded: '已下載',
     singMicDenied: '無法使用麥克風。請在瀏覽器允許麥克風權限後再試一次。',
     singMicNone: '找不到麥克風裝置。',
@@ -966,22 +1008,22 @@ const I18N = {
     abCorrect: 'Correct answer',
     modeSlider: 'Slider tuning', modeSing: 'Sing it',
     sliderFlow: (next, demo) => `Start by tuning the second. Press “Confirm” and pass, then choose “${next}” to tune the next note. “${demo}” unlocks after you pass the second.`,
-    singStart: 'Start singing', singStop: 'Confirm and finish',
+    singStart: 'Start singing', singStop: 'Stop',
     advTitle: 'Advanced settings (optional)',
     advRange: 'Allowed range ±', advRangeUnit: 'cents',
-    advSmooth: 'Pitch line sensitivity', advSmoothHelp: 'Live display only. Does not affect scoring.', advSmoothChoices: {1:'Sensitive', 3:'Medium', 5:'Smooth'},
+    advSmooth: 'Pitch line sensitivity', advSmoothHelp: 'Live display only. Does not affect scoring.', advSmoothChoices: {5:'Smooth', 10:'Extra smooth'},
     advRatio: 'Pass ratio',
     advReset: 'Reset to defaults',
     advNote: 'Allowed range and pass ratio set the scoring standard: the green band IS the scoring tolerance — inside the band counts as in tune, outside as off. Line smoothing only changes how the line looks; scoring always uses the raw pitch, so smoothing never makes passing easier. Near the band edge the line is drawn at the raw position instead, so smoothing never paints it on the wrong side. You can change them while singing; the result at Stop uses the settings at that moment. Settings last only until you close or reload this page.',
-    get singInstruction(){ return `First press "Turn on microphone" and allow access; when you see "Microphone ready", press "Start singing". Listen to the reference tone, then ${t('prac')[state.practice].singTarget} Measuring starts only when your voice is detected and has no time limit; press "Stop" when you are done. You pass when at least ${Math.round(SET.ratio*100)}% of your singing, from onset to Stop, stays inside the tolerance band (the green band, ±${currentTolCents()} cents); the first ~${CONFIG.SING_SETTLE_SEC} s after you start is not scored. Your voice is sent live into your headphones, mixed with the reference tone, so you can hear the beating: judge mainly by ear: ideally the beating disappears exactly when you are in tune — but inaudible beating can also mean a volume imbalance or weak partials, so when in doubt, turn on the pitch line to check. You MUST wear headphones: without them the speaker sound goes back into the microphone and will howl (feedback). You can also turn on "Show pitch line" (off by default) as a visual aid: the center line is the target note, the faint band is the tolerance (±${currentTolCents()} cents); your pitch above the line = sharp, below = flat: green inside the band, orange outside. Error numbers and the verdict still wait for confirmation.`; },
-    lineToggle: 'Show pitch line (target line, tolerance band and your pitch while singing: green in tune, orange out; numbers and verdict after confirmation)',
+    get singInstruction(){ return `First press "Turn on microphone" and allow access; when you see "Microphone ready", press "Start singing". Listen to the reference tone, then ${t('prac')[state.practice].singTarget} Measuring starts only when your voice is detected and has no time limit; press "Stop" when you are done. You pass when at least ${Math.round(SET.ratio*100)}% of your singing, from onset to Stop, stays inside the tolerance band (the green band, ±${currentTolCents()} cents); the first ~${CONFIG.SING_SETTLE_SEC} s after you start is not scored. Your voice is sent live into your headphones, mixed with the reference tone, so you can hear the beating: judge mainly by ear: ideally the beating disappears exactly when you are in tune — but inaudible beating can also mean a volume imbalance or weak partials, so when in doubt, turn on the pitch line to check. You MUST wear headphones: without them the speaker sound goes back into the microphone and will howl (feedback). The pitch line is on by default. For an ear-training challenge, uncheck "Show pitch line" and rely on what you hear.`; },
+    lineToggle: 'Show pitch line (on by default; turn it off for an ear-training challenge)',
     lineLabelSharp: 'sharp', lineLabelFlat: 'flat', lineLabelTarget: 'target',
     micOpen: 'Turn on microphone', micPrep: 'Preparing microphone...', micReady: 'Microphone ready',
     singLiveNeedMic: 'Press "Turn on microphone" and allow access; when you see "Microphone ready", press "Start singing".',
     singLiveReady: 'Microphone ready. Press "Start singing", listen for the reference tone, then sing.',
     singLiveWaiting: 'Waiting for your voice... (measuring starts when you sing)',
     get singGateHint(){ return `Second not in tune yet: sing into the green band (±${currentTolCents()} cents) before moving on.`; },
-    singLiveListening: 'Measuring... keep singing the same note, press "Confirm and finish" when done',
+    singLiveListening: 'Measuring… keep singing the same note. Press "Stop" to review your pitch trace.',
     singLivePct: (p) => `now ${p}% within tolerance (pass ${Math.round(SET.ratio*100)}%)`,
     singNoVoice: 'Not enough singing to judge (too short or too quiet). Sing a bit longer after you start, then press Confirm.',
     singPass: (p) => `Pass! ${p}% of your singing stayed inside the tolerance band (±${currentTolCents()} cents; target ${Math.round(SET.ratio*100)}%).`,
@@ -1022,7 +1064,7 @@ const I18N = {
     repStepNoVoice: (name) => `${name}: almost no usable voice was heard in this part.`,
     repStepShort: (name) => `${name}: too little voice was heard to judge.`,
     repStepPending: (name) => `${name}: not sung yet.`,
-    repFoot: 'Tune to Pure · Practice Room',
+    repFoot: 'Seconds Practice · Practice Room',
     repDownloaded: 'Downloaded',
     singMicDenied: 'Microphone unavailable. Please allow mic access in your browser and try again.',
     singMicNone: 'No microphone found.',
@@ -1060,10 +1102,17 @@ I18N.zh.goStep2 = '前往三度 →';
 I18N.zh.goStep2Min = '前往同音 →';
 I18N.zh.demo = '聽示範';
 I18N.zh.demoBusy = '示範播放中…';
-I18N.zh.singStep2Wait = '先唱，收到足夠的音高後才能按「確定，結束本題」。';
-I18N.zh.singReviewStatus = '已暫停計分，固定音和麥克風仍開著。';
+I18N.zh.demoAudioRetry = '示範音訊尚未就緒，請再按一次示範。';
+I18N.zh.singStep2Ready = '可先聽示範。按「開始唱」後才會抓音與計分。';
+I18N.zh.singStep2Wait = '請開口唱。按「停止」可先看聲線圖。';
+I18N.zh.singStep2Settling = '固定音已停止，稍等一下再唱。';
+I18N.zh.singReviewStatus = '本題還沒結束。看完聲線圖，可繼續唱；按「確定，結束本題」才會顯示完整成績。';
+I18N.zh.singReviewPass = (p) => `★ 過關！${step2Name()} ${p}% 在容差內`;
+I18N.zh.singReviewRetry = (p) => `這次還沒過關：${step2Name()} ${p}% 在容差內（過關 ${Math.round(SET.ratio*100)}%）`;
+I18N.zh.singReviewNeedPitch = '音高資料還不夠';
+I18N.zh.singReviewShort = '音高資料還不夠。請回第二步繼續唱，收足音高後才能確定結束。';
 I18N.zh.singReviewBack = '回第二步繼續唱';
-I18N.zh.singReviewDone = '完成本題';
+I18N.zh.singReviewDone = '確定，結束本題';
 I18N.zh.demoSecond = '聽二度示範';
 I18N.zh.demoThirdMaj = '聽三度示範';
 I18N.zh.demoThirdMin = '聽小三度示範';
@@ -1089,10 +1138,9 @@ I18N.zh.singPhase2 = '確定，唱三度 →';
 I18N.zh.singPhase2Min = '確定，唱同音 →';
 I18N.zh.singNowSecond = '第一步:唱二度';
 I18N.zh.singNowStep2 = (n) => `第二步:唱${n}`;
-I18N.zh.singConfirm1 = '確定';
 I18N.zh.singRedo = '重唱二度';
-I18N.zh.singLiveListening1 = '計算中…請持續唱同一個音,唱完按「確定」';
-I18N.zh.singStep1Pass = (p1) => `二度 ${p1}% 在容差內,已達 ${Math.round(SET.ratio*100)}% 標準。固定音還在響:準備好請按「${step2Button()}」唱${step2Name()};想重來按「重唱二度」。`;
+I18N.zh.singLiveListening1 = '計算中…請持續唱同一個音；唱完按「停止」。';
+I18N.zh.singStep1Pass = (p1) => `二度 ${p1}% 在容差內,已達 ${Math.round(SET.ratio*100)}% 標準。固定音已停止。準備好請按「${step2Button()}」唱${step2Name()};想重來按「重唱二度」。`;
 I18N.zh.singStep1Fail = (p1) => `二度 ${p1}% 在容差內,未達 ${Math.round(SET.ratio*100)}% 標準,還不能進${step2Name()}。請按「開始唱」重唱二度。`;
 I18N.zh.singMissThird = (p1) => `二度 ${p1}% 在容差內,但還沒唱${step2Name()}。請按「開始唱」從二度重新來一次。`;
 I18N.zh.singThirdShort = (p1) => `二度 ${p1}% 在容差內;${step2Name()}唱得太短,沒辦法判斷,請唱久一點再按「確定，結束本題」。`;
@@ -1120,7 +1168,7 @@ I18N.zh.prac = {
   }
 };
 Object.defineProperty(I18N.zh, 'singInstruction', {
-  get(){ return `先按「開啟麥克風」並允許權限,看到「麥克風已就緒」再按「開始唱」:先聽固定音,準備好再開口。第一步:唱固定音上方的${step1Name()}(約 ${secondName()}),唱穩後按「確定」;二度至少 ${Math.round(SET.ratio*100)}% 的時間在容差帶內,就會出現「${step2Button()}」(固定音不中斷,不用邊唱邊按)。第二步:按「${step2Button()}」後${state.practice === 'min' ? '往下' : '往上'}唱到${step2Name()}(約 ${thirdName()}),收到足夠音高後，「確定，結束本題」才可按。唱的時候會顯示目標線與容差帶可以對照,音高線在容差帶內是綠色、超出是橘色,但不顯示誤差數值與對錯判定,按確定後才揭曉。每一步從開口到確定,至少 ${Math.round(SET.ratio*100)}% 的時間音高在容差帶內(綠色帶,±${currentTolCents()} cent)才過關,兩步都要過;每步開頭約 ${CONFIG.SING_SETTLE_SEC} 秒不計。你的聲音會即時送進耳機,和固定音混在一起。必須戴耳機:不戴耳機,喇叭的聲音會被麥克風收進去,造成嘯叫。也可以打開「顯示音高線」(預設關閉):唱歌時顯示目標線、容差帶和你的音高線,帶內綠色、帶外橘色;誤差數值與對錯判定確定結束後才顯示。可以先按「${demo1Text()}」；二度通過後才會開放「${demo2Text()}」。`; }
+  get(){ return `先按「開啟麥克風」並允許權限,看到「麥克風已就緒」再按「開始唱」:先聽固定音,準備好再開口。第一步:唱固定音上方的${step1Name()}(約 ${secondName()}),唱穩後按「停止」，固定音會停；二度至少 ${Math.round(SET.ratio*100)}% 的時間在容差帶內,就會出現「${step2Button()}」。第二步:按「${step2Button()}」後，固定音不會重播。可先聽「${demo2Text()}」，再按「開始唱」，${state.practice === 'min' ? '往下' : '往上'}唱到${step2Name()}(約 ${thirdName()}),唱完按「停止」，先看聲線圖。也可回第二步，再按「開始唱」接著唱；資料足夠時，按「停止」就會看到這一步的容差內百分比和是否過關；按「確定，結束本題」才看完整成績。唱的時候可對照目標線與容差帶：音高線在容差帶內是綠色，超出是橘色，唱的當下不顯示百分比。每一步在計分的時間裡，至少 ${Math.round(SET.ratio*100)}% 的時間音高在容差帶內(綠色帶,±${currentTolCents()} cent)才過關,兩步都要過;每步開頭約 ${CONFIG.SING_SETTLE_SEC} 秒不計。你的聲音會即時送進耳機；第一步會和固定音混在一起。必須戴耳機:不戴耳機,喇叭的聲音會被麥克風收進去,造成嘯叫。音高線預設開啟。想進一步練耳朵，可以取消勾選「顯示音高線」，只靠聽覺判斷。可以先按「${demo1Text()}」；二度通過後才會開放「${demo2Text()}」。`; }
 });
 
 /* ===== v0.1 覆寫:二度卡專用文字(英文) v0.1 overrides: seconds-card texts (en) ===== */
@@ -1150,10 +1198,17 @@ I18N.en.goStep2 = 'Go to the third →';
 I18N.en.goStep2Min = 'Go to unison →';
 I18N.en.demo = 'Hear demo';
 I18N.en.demoBusy = 'Demo playing…';
-I18N.en.singStep2Wait = 'Sing first. You can confirm once there is enough pitch data to score.';
-I18N.en.singReviewStatus = 'Scoring is paused. The reference tone and microphone are still on.';
+I18N.en.demoAudioRetry = 'Demo audio is not ready. Press the demo button again.';
+I18N.en.singStep2Ready = 'Listen to the demo first if you like. Pitch detection and scoring begin after you press "Start singing".';
+I18N.en.singStep2Wait = 'Sing now. Press "Stop" to review your pitch trace.';
+I18N.en.singStep2Settling = 'The reference tone has stopped. Wait a moment before singing.';
+I18N.en.singReviewStatus = 'The round is still open. Review your voice line and keep singing, or confirm and finish to see the full scores.';
+I18N.en.singReviewPass = (p) => `★ Passed! ${p}% within tolerance for the ${step2Name()}`;
+I18N.en.singReviewRetry = (p) => `Not passed yet: ${p}% within tolerance for the ${step2Name()} (${Math.round(SET.ratio*100)}% to pass)`;
+I18N.en.singReviewNeedPitch = 'Not enough pitch data yet';
+I18N.en.singReviewShort = 'There is not enough pitch data yet. Return to step 2 and keep singing before you confirm.';
 I18N.en.singReviewBack = 'Back to step 2';
-I18N.en.singReviewDone = 'Finish this round';
+I18N.en.singReviewDone = 'Confirm and finish';
 I18N.en.demoSecond = 'Hear 2nd demo';
 I18N.en.demoThirdMaj = 'Hear 3rd demo';
 I18N.en.demoThirdMin = 'Hear minor-3rd demo';
@@ -1179,10 +1234,9 @@ I18N.en.singPhase2 = 'Confirm, sing the third →';
 I18N.en.singPhase2Min = 'Confirm, sing unison →';
 I18N.en.singNowSecond = 'Step 1: sing the second';
 I18N.en.singNowStep2 = (n) => `Step 2: sing the ${n}`;
-I18N.en.singConfirm1 = 'Confirm';
 I18N.en.singRedo = 'Redo the second';
-I18N.en.singLiveListening1 = 'Measuring... keep singing the same note, press "Confirm" when done';
-I18N.en.singStep1Pass = (p1) => `Second: ${p1}% within tolerance, reached the ${Math.round(SET.ratio*100)}% target. The fixed tone is still sounding: press "${step2Button()}" when ready to sing the ${step2Name()}, or "Redo the second" to try again.`;
+I18N.en.singLiveListening1 = 'Measuring… keep singing the same note. Press "Stop" when done.';
+I18N.en.singStep1Pass = (p1) => `Second: ${p1}% within tolerance, reached the ${Math.round(SET.ratio*100)}% target. The fixed tone has stopped. Press "${step2Button()}" when ready to sing the ${step2Name()}, or "Redo the second" to try again.`;
 I18N.en.singStep1Fail = (p1) => `Second: ${p1}% within tolerance, below the ${Math.round(SET.ratio*100)}% target, so no ${step2Name()} yet. Press "Start singing" to sing the second again.`;
 I18N.en.singMissThird = (p1) => `Second: ${p1}% within tolerance, but no ${step2Name()} sung yet. Press "Start singing" to start over from the second.`;
 I18N.en.singThirdShort = (p1) => `Second: ${p1}% within tolerance; the ${step2Name()} was too short to judge — sing it longer before pressing "Confirm and finish".`;
@@ -1210,7 +1264,7 @@ I18N.en.prac = {
   }
 };
 Object.defineProperty(I18N.en, 'singInstruction', {
-  get(){ return `First press "Turn on microphone" and allow access; when you see "Microphone ready", press "Start singing". Listen to the reference tone first. Step 1: sing the ${step1Name()} above the fixed tone (about ${secondName()}); once steady, press "Confirm"; if at least ${Math.round(SET.ratio*100)}% of it stayed inside the band, "${step2Button()}" appears (the fixed tone keeps sounding, no need to press while singing). Step 2: press "${step2Button()}", then sing ${state.practice === 'min' ? 'down' : 'up'} to ${step2Name()} (about ${thirdName()}). "Confirm and finish" becomes available when there is enough pitch data to score. The target line stays visible while you sing so you can aim at it; the error figures and verdict are still hidden until you confirm. For EACH step, at least ${Math.round(SET.ratio*100)}% of your singing (onset to confirm) must stay inside the tolerance band (green, ±${currentTolCents()} cents); the first ~${CONFIG.SING_SETTLE_SEC} s of each step is not scored. Your voice is sent live into your headphones, mixed with the fixed tone. You MUST wear headphones, or the speaker sound feeds back into the microphone and howls. You can also turn on "Show pitch line" (off by default): while singing it shows the target line, the tolerance band and your voice: green inside the band, orange outside; error figures and the verdict still appear only after confirmation. You can play "${demo1Text()}" first. "${demo2Text()}" unlocks after you pass the second.`; }
+  get(){ return `First press "Turn on microphone" and allow access; when you see "Microphone ready", press "Start singing". Listen to the reference tone first. Step 1: sing the ${step1Name()} above the fixed tone (about ${secondName()}); once steady, press "Stop" to stop the fixed tone. If at least ${Math.round(SET.ratio*100)}% of it stayed inside the band, "${step2Button()}" appears. Step 2: press "${step2Button()}". The reference tone stays off. You can play "${demo2Text()}" first. Press "Start singing", then sing ${state.practice === 'min' ? 'down' : 'up'} to ${step2Name()} (about ${thirdName()}). Press "Stop" to review your pitch trace. You can go back and press "Start singing" to continue, or confirm and finish once there is enough pitch data. If there is enough pitch data, Stop shows the percentage within tolerance and whether you passed. Confirm and finish shows the full scores. While singing, you can aim for the target line and tolerance band: your pitch line is green inside the band and orange outside. The percentage does not appear until you stop. For EACH step, at least ${Math.round(SET.ratio*100)}% of the scored time must stay inside the tolerance band (green, ±${currentTolCents()} cents); the first ~${CONFIG.SING_SETTLE_SEC} s of each step is not scored. Your voice is sent live into your headphones, mixed with the fixed tone in step 1. You MUST wear headphones, or the speaker sound feeds back into the microphone and howls. The pitch line is on by default. For an ear-training challenge, uncheck "Show pitch line" and rely on what you hear. You can play "${demo1Text()}" first. "${demo2Text()}" unlocks after you pass the second.`; }
 });
 
 /* v1.3: major second to minor third, after the major-third path. */
@@ -1287,9 +1341,9 @@ function freshAudio(){
   return ensureCtx();
 }
 
-async function audioReady(c){
+async function audioReady(c, active = () => c === ctx){
   const t = c.currentTime, deadline = performance.now() + 2000;
-  while(c === ctx && performance.now() < deadline){
+  while(active() && c.state !== 'closed' && performance.now() < deadline){
     if(c.state === 'running' && c.currentTime > t){ return true; }
     await new Promise(ok => setTimeout(ok, 20));
   }
@@ -1320,8 +1374,8 @@ function makeVoice(level){
       });
     },
     stop(){
+      try{ bus.disconnect(); }catch(e){}
       oscs.forEach(o => { try{ o.stop(); }catch(e){} });
-      setTimeout(() => bus.disconnect(), 100);
     }
   };
 }
@@ -1845,37 +1899,70 @@ function nextRound(){ newRound(); }
 function currentTargetFreq(){ return baseFreq() * targetRatio(); }
 
 /* ================= 聽示範 demo:固定音 → 加入二度 → 解決到三度 ================= */
-let demoBusy = false, demoPart = 0;
+let demoBusy = false, demoPart = 0, demoCleanupTimer = null, activeDemo = null;
+function stopDemo(){
+  const demo = activeDemo;
+  activeDemo = null;
+  if(demoCleanupTimer){ clearTimeout(demoCleanupTimer); demoCleanupTimer = null; }
+  if(demo){
+    for(const o of demo.oscs){ try{ o.stop(); }catch(e){} }
+    if(demo.bus){ try{ demo.bus.disconnect(); }catch(e){} }
+    if(demo.own && demo.audio && demo.audio.state !== 'closed'){
+      try{ Promise.resolve(demo.audio.close()).catch(() => {}); }catch(e){}
+    }
+  }
+  demoBusy = false; demoPart = 0;
+}
 function stageTwoDemoAllowed(){
   return state.step === 2 || (state.mode === 'sing' ? singPause : state.lastOk);
 }
 function demoAvailable(part){
   if(demoBusy || (part === 2 && !stageTwoDemoAllowed())){ return false; }
-  // Scoring is paused after a successful second. Only the next demo is allowed in that pause.
-  return !state.singing || (singPause && part === 2);
+  // Only the resolution demo is allowed while waiting after a successful second or before an explicit step-2 start.
+  return !state.singing || (part === 2 && (singPause || singStep2WaitAt !== null));
 }
-function playDemo(part){
+async function playDemo(part){
   part = part || 1;
   if(!demoAvailable(part)){ return; }
-  const paused = state.singing && singPause, heldVoice = paused ? refVoice : null;
-  if(paused){
-    // Preserve the mic, current take and fixed pitch. Avoid doubling the fixed tone during the demo.
-    const now = ctx.currentTime;
-    master.gain.cancelScheduledValues(now);
-    master.gain.setTargetAtTime(0, now, .012);
-  } else {
-    if(state.playing){ togglePlay(); }
-    freshAudio();
+  const paused = state.singing && (singPause || singStep2WaitAt !== null);
+  const heldVoice = paused ? refVoice : null;
+  if(!paused && state.playing){ togglePlay(); }
+  const demo = { own: paused, audio: null, bus: null, oscs: [] };
+  activeDemo = demo; demoBusy = true; demoPart = part; updateTransport();
+  const restoreHeld = () => {
+    if(heldVoice && heldVoice === refVoice && ctx && state.singing && singPause){
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setTargetAtTime(CONFIG.MASTER_GAIN, now, .018);
+    }
+  };
+  let demoCtx;
+  try {
+    // The recording context can be stalled or suspended. Start a playback-only
+    // context from the user's click; don't replace or unmute the live mic graph.
+    demo.audio = demoCtx = paused ? new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }) : freshAudio();
+    if(paused){ resumeAudio(demoCtx); }
+    if(heldVoice && master && ctx){
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setTargetAtTime(0, now, .012);
+    }
+    if(!await audioReady(demoCtx, () => activeDemo === demo)){ throw new Error('Demo audio clock not running'); }
+  } catch(e){
+    if(activeDemo !== demo){ return; }
+    restoreHeld(); stopDemo(); updateTransport();
+    const status = document.getElementById(state.mode === 'sing' ? 'singLive' : 'statusText');
+    status.textContent = t('demoAudioRetry');
+    return;
   }
-  const demoCtx = ctx;
-  demoBusy = true; demoPart = part; updateTransport();
+  if(activeDemo !== demo){ return; }
   const e = ex(), f0 = baseFreq();
-  const bus = ctx.createGain(); bus.gain.value = 0; bus.connect(ctx.destination);
+  const bus = demo.bus = demoCtx.createGain(); bus.gain.value = 0; bus.connect(demoCtx.destination);
   const mkFull = () => {
-    const vg = ctx.createGain(); vg.gain.value = 0; vg.connect(bus);
+    const vg = demoCtx.createGain(); vg.gain.value = 0; vg.connect(bus);
     const oscs = CONFIG.PARTIALS.map((amp) => {
-      const o = ctx.createOscillator(); o.type = 'sine';
-      const og = ctx.createGain(); og.gain.value = amp;
+      const o = demoCtx.createOscillator(); o.type = 'sine';
+      const og = demoCtx.createGain(); og.gain.value = amp;
       o.connect(og); og.connect(vg); o.start();
       return o;
     });
@@ -1888,7 +1975,7 @@ function playDemo(part){
     } };
   };
   const low = mkFull(), up = mkFull();
-  const t0 = ctx.currentTime + 0.05;
+  const t0 = demoCtx.currentTime + 0.05;
   low.setFreq(f0, t0, false);
   up.setFreq(f0 * (part === 1 ? e.r2 : e.r3), t0, false); // part 1 = 二度;part 2 = 只有目標音程(不含二度、不滑過去) part 2 = isolated target interval only
   bus.gain.setValueAtTime(0, t0);
@@ -1899,16 +1986,14 @@ function playDemo(part){
   up.vg.gain.linearRampToValueAtTime(CONFIG.VOICE_GAIN, t0 + 1.3); // 本段音程進來後停住,兩段各自獨立 the part's interval enters and holds; the two parts stay fully separate
   bus.gain.setValueAtTime(CONFIG.MASTER_GAIN, t0 + 3.4);
   bus.gain.linearRampToValueAtTime(0, t0 + 3.9);
-  setTimeout(() => {
-    low.oscs.concat(up.oscs).forEach(o => { try{ o.stop(); }catch(err){} });
-    setTimeout(() => { try{ bus.disconnect(); }catch(err){} }, 150);
-    if(heldVoice && heldVoice === refVoice && ctx === demoCtx && state.singing && singPause){
-      const now = ctx.currentTime;
-      master.gain.cancelScheduledValues(now);
-      master.gain.setTargetAtTime(CONFIG.MASTER_GAIN, now, .018);
-    }
-    demoBusy = false; demoPart = 0; updateTransport();
-  }, 4100);
+  const done = () => {
+    if(activeDemo !== demo){ return; }
+    restoreHeld(); stopDemo(); updateTransport();
+  };
+  demo.oscs = low.oscs.concat(up.oscs);
+  demo.oscs[0].onended = done;
+  demo.oscs.forEach(o => o.stop(t0 + 3.92));
+  demoCleanupTimer = setTimeout(done, 6500);
 }
 function updateDemoUI(){
   const buttons = [
@@ -1922,7 +2007,7 @@ function updateDemoUI(){
     }
   });
   document.getElementById('btnSingGo').disabled = demoBusy;
-  document.getElementById('btnSing').disabled = demoBusy || (state.singing && state.step === 2 && !singStep2Ready);
+  document.getElementById('btnSing').disabled = demoBusy;
 }
 
 function setMode(m){
@@ -1930,6 +2015,7 @@ function setMode(m){
   stopSing();
   if(state.playing){ togglePlay(); }
   state.mode = m;
+  applyPracticeTexts();
   document.getElementById('btnModeSlider').classList.toggle('active', m === 'slider');
   document.getElementById('btnModeSing').classList.toggle('active', m === 'sing');
   document.getElementById('sliderPanel').style.display = m === 'slider' ? '' : 'none';
@@ -1957,12 +2043,12 @@ function updatePracticeUI(){
 }
 function applyPracticeTexts(){
   const pt = t('prac')[state.practice];
-  document.getElementById('txtSub').textContent = pt.sub;
+  document.getElementById('txtSub').textContent = state.mode === 'sing' ? (state.lang === 'zh' ? '先聽固定音、唱它上方的二度；按「停止」後固定音就停，第二步不會重播。' : 'Listen to the fixed tone and sing a second above it. The fixed tone stops when you press Stop and stays off in step 2.') : pt.sub;
   document.getElementById('overtoneNote').textContent = pt.overtone;
   updateStepUI();
   updateDemoUI(); // 示範按鈕 2 的文字跟著練習組走(三度/小三度/同音) demo button 2 label follows the practice group
 }
-let singStarting = false;
+let singStarting = false, micEpoch = 0;
 let micPrepping = false; // v2.3: 麥克風準備中(已要求權限、等第一個有聲 frame) mic stream requested, waiting for first non-silent frame
 function micLive(){ return !!(singStream && singStream.getAudioTracks().some(tr => tr.readyState === 'live')); }
 async function redoSecond(){
@@ -1978,9 +2064,16 @@ async function redoSecond(){
 }
 function singGoThird(){
   if(demoBusy || !state.singing || !singPause || state.step !== 1){ return; }
+  // End the previous step's source before accepting any input for the next step.
+  if(refVoice){ refVoice.stop(); refVoice = null; }
+  state.playing = false;
   singPause = false;
   state.step = 2;
   singStep2Ready = false;
+  singStep2WaitAt = performance.now();
+  singStep2ListenAt = 0;
+  singSmooth = createSmoother();
+  if(singMonitor){ singMonitor.gain.value = 0; }
   singGateHintUntil = 0; singLastPitchMs = 0;
   singTarget = currentTargetFreq();
   singTrace = []; singCentsNow = null;
@@ -1990,8 +2083,20 @@ function singGoThird(){
   updateSingUI();
   updateReadout();
 }
+function startSingStep2(){
+  if(demoBusy || !state.singing || state.step !== 2 || singStep2WaitAt === null){ return; }
+  const now = performance.now();
+  singStartMs += now - singStep2WaitAt;
+  singStep2WaitAt = null;
+  if(ctx && ctx.state !== 'running'){ resumeAudio(ctx); }
+  // Do not count samples left in the input just after a demonstration.
+  singStep2ListenAt = now + CONFIG.SING_STEP2_INPUT_CLEAR_MS;
+  singSmooth = createSmoother();
+  updateSingUI();
+}
 async function toggleSing(){
   if(demoBusy || singReviewAt !== null){ return; }
+  if(singStep2WaitAt !== null){ startSingStep2(); return; }
   if(state.singing && singPause){ await redoSecond(); return; }
   if(state.singing){ finishSing(); return; }
   if(singStarting){ return; } // 等待麥克風授權時忽略重複點擊 ignore repeat taps while waiting for mic permission
@@ -2003,6 +2108,7 @@ async function toggleSing(){
   } finally { singStarting = false; }
 }
 async function prepMic(){
+  const epoch = micEpoch;
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     showSingResult(false, t('singMicDenied'), '');
     return;
@@ -2010,10 +2116,13 @@ async function prepMic(){
   const prepContext = (state.playing || demoBusy) ? ensureCtx() : freshAudio();
   micPrepping = true; updateSingUI();
   try{
-    singStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: CONFIG.SING_MIC_ECHO_CANCELLATION, noiseSuppression: CONFIG.SING_MIC_NOISE_SUPPRESSION, autoGainControl: CONFIG.SING_MIC_AUTO_GAIN }
     });
+    if(epoch !== micEpoch || state.mode !== 'sing' || document.hidden){ stream.getTracks().forEach(tr => tr.stop()); return; }
+    singStream = stream;
   }catch(err){
+    if(epoch !== micEpoch){ return; }
     micPrepping = false;
     showSingResult(false, (err && err.name === 'NotFoundError') ? t('singMicNone') : t('singMicDenied'), '');
     updateSingUI();
@@ -2027,7 +2136,7 @@ async function prepMic(){
     src.connect(an);
     const buf = new Float32Array(an.fftSize);
     const deadline = performance.now() + 5000; // 最多等 5 秒,等不到也放行(可能是極安靜環境) give up after 5 s (very quiet room)
-    while(performance.now() < deadline){
+    while(epoch === micEpoch && performance.now() < deadline){
       an.getFloatTimeDomainData(buf);
       let peak = 0;
       for(let i = 0; i < buf.length; i++){ const a = Math.abs(buf[i]); if(a > peak){ peak = a; } }
@@ -2036,6 +2145,7 @@ async function prepMic(){
     }
     try{ src.disconnect(); }catch(e){}
   }catch(e){}
+  if(epoch !== micEpoch){ return; }
   micPrepping = false;
   // 開好先留著:閒置 60 秒自動關(與 stopSing 的保留邏輯一致) keep it open; auto-release after 60 s idle, same rule as stopSing
   if(singIdleTimer){ clearTimeout(singIdleTimer); }
@@ -2043,6 +2153,7 @@ async function prepMic(){
   updateSingUI();
 }
 async function startSingInner(){
+  const epoch = micEpoch;
   const c = freshAudio();
   state.playing = false;
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
@@ -2054,9 +2165,11 @@ async function startSingInner(){
     // v2.2: 麥克風開著就重用,不重開 reuse the open mic stream instead of reopening it
     const live = singStream && singStream.getAudioTracks().some(tr => tr.readyState === 'live');
     if(!live){
-      singStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: CONFIG.SING_MIC_ECHO_CANCELLATION, noiseSuppression: CONFIG.SING_MIC_NOISE_SUPPRESSION, autoGainControl: CONFIG.SING_MIC_AUTO_GAIN }
       });
+      if(epoch !== micEpoch || state.mode !== 'sing' || document.hidden){ stream.getTracks().forEach(tr => tr.stop()); return; }
+      singStream = stream;
     }
     if(!await audioReady(c)){
       if(c === ctx){
@@ -2065,8 +2178,9 @@ async function startSingInner(){
       }
       return;
     }
-    if(state.mode !== 'sing' || !micLive()){ return; }
+    if(epoch !== micEpoch || state.mode !== 'sing' || document.hidden || !micLive()){ return; }
   }catch(err){
+    if(epoch !== micEpoch){ return; }
     showSingResult(false, (err && err.name === 'NotFoundError') ? t('singMicNone') : t('singMicDenied'), '');
     return;
   }
@@ -2093,6 +2207,7 @@ async function startSingInner(){
   singMonitor.gain.value = CONFIG.SING_MONITOR_GAIN;
   singSource.connect(singMonitor);
   singMonitor.connect(ctx.destination);
+  postVL.clear();
   singTrace = []; singCentsNow = null;
   singBuf = new Float32Array(singAnalyser.fftSize);
   singSession = createSingSession(singTarget);
@@ -2118,11 +2233,15 @@ async function startSingInner(){
   updateSingUI();
 }
 let singSmooth = (f) => f;
-let singStep2Ready = false, singReviewAt = null;
-let singPause = false; // v1.1: 二度達標後暫停計分、固定音繼續,等「前往三度」 step 1 passed: scoring paused, fixed tone keeps sounding, waiting for the go-to-third button
+let singStep2Ready = false, singStep2ListenAt = 0, singStep2WaitAt = null, singReviewAt = null;
+let singPause = false; // Step 1 passed: audio and scoring stopped, waiting for the next step or a redo.
 let diagStats = newDiagStats(); // 這次唱歌的診斷統計(只存在本機,不上傳) this session's diagnostic stats (local only, never uploaded)
 function singTick(){
-  if(!singSession || !singAnalyser || singPause || singReviewAt !== null){ return; }
+  if(!singSession || !singAnalyser || singPause || singStep2WaitAt !== null || singReviewAt !== null || performance.now() < singStep2ListenAt){ return; }
+  if(singStep2ListenAt){
+    singStep2ListenAt = 0;
+    if(singMonitor){ singMonitor.gain.value = CONFIG.SING_MONITOR_GAIN; }
+  }
   const tSec = (performance.now() - singStartMs) / 1000;
   singAnalyser.getFloatTimeDomainData(singBuf);
   const gateRms = CONFIG.SING_RMS_MIN;
@@ -2160,28 +2279,13 @@ function singTick(){
   drawPitch();
 }
 
-// 唱歌中途換步驟:目標改為三度,音高線從新目標重新畫 mid-sing step switch: retarget to the third, restart the pitch trace
-function advanceSingPhase(){
-  if(!state.singing || state.step !== 1){ return; }
-  // 二度沒唱進容許範圍不能進第二步(和滑桿模式同一條規則:先把二度調進容許範圍,再接著走);音高必須是當下新鮮讀數,不能用停止前殘留的舊值
-  // same rule as the slider: the second must be inside the tolerance band before moving on; the pitch reading must be fresh - a stale last-good value does not count
-  if(singCentsNow === null || (performance.now() - singLastPitchMs) > CONFIG.SING_GATE_FRESH_MS || Math.abs(singCentsNow) > currentTolCents()){
-    singGateHintUntil = performance.now() + 1500;
-    document.getElementById('singLive').textContent = t('singGateHint');
-    return;
-  }
-  state.step = 2;
-  singTarget = currentTargetFreq();
-  singTrace = [];
-  drawPitch();
-  updateSingUI();
-}
+function advanceSingPhase(){ singGoThird(); }
 function onLineToggle(){
   state.showLine = document.getElementById('chkLine').checked;
   applyLineVisibility();
 }
 function applyLineVisibility(){
-  document.getElementById('pitchWrap').style.display = state.showLine ? '' : 'none'; // Checkbox controls the voice trace in every stage.
+  document.getElementById('pitchWrap').style.display = state.showLine && !postVL.visible() ? '' : 'none'; // This toggle controls live pitch, not the stopped voice-line report.
   drawPitch();
 }
 function pitchDisplayMedian(points, index, n){
@@ -2434,12 +2538,137 @@ function downloadDiagReport(){
   b.textContent = t('repDownloaded');
   setTimeout(() => { b.textContent = t('repBtn'); }, 1500);
 }
+// Render the same detected frames scored by the existing sing session. Local and display-only.
+const postVL = (() => {
+  const get = id => document.getElementById('vl'+id);
+  const panel = get('Summary'), axis = get('Axis'), canvas = get('Plot'), scroll = get('Scroll');
+  const prev = get('Prev'), next = get('Next'), zoom = get('Zoom');
+  let take = null, frame = 0, expanded = false, drag = null;
+  const lang = () => state.lang === 'en' ? {
+    title:'Voice line', sung:'Sung pitch', ref:'Target', band:'Scoring band', prev:'← Previous', next:'Next →', zoom:'Zoom in', fit:'Fit full take', scroll:'Scroll through the take', sec:'s', intro:'Gray at the start of each sung step: not scored. Gaps show a pause or no detected pitch. Cents are relative to the first target.'
+  } : {
+    title:'聲線圖', sung:'實唱音高', ref:'目標音', band:'計分容差', prev:'← 上一段', next:'下一段 →', zoom:'橫向放大', fit:'顯示全段', scroll:'捲動查看整段演唱', sec:' 秒', intro:'每段起唱灰底不計分。留白是暫停或未偵測到音高。縱軸以二度目標音為 0¢。'
+  };
+  function labels(){
+    const l=lang();
+    get('Title').textContent=l.title;
+    get('Sung').textContent=l.sung;
+    get('Ref').textContent=l.ref+(take?' '+take.zones.map(z=>z.note).join(' → '):'');
+    get('Tol').textContent=l.band+(take?' ±'+take.tol+'¢':'');
+    prev.textContent=l.prev; next.textContent=l.next; zoom.textContent=expanded?l.fit:l.zoom;
+    zoom.setAttribute('aria-pressed',String(expanded));
+    scroll.setAttribute('aria-label',l.scroll);
+    canvas.setAttribute('aria-label',l.title);
+    get('Detail').textContent=l.intro;
+    queue();
+  }
+  function clear(){
+    take=null; expanded=false; drag=null; panel.hidden=true; scroll.scrollLeft=0;
+  }
+  function show(source,tol){
+    clear();
+    const zones=[], frames=[];
+    const targets=[0,1200*Math.log2(ex().r3/ex().r2)], notes=[secondName(),thirdName()];
+    let lo=-Math.max(50,tol+8),hi=Math.max(50,tol+8);
+    for(const st of [1,2]){
+      const own=source.filter(f=>f.step===st);
+      const voiced=own.find(f=>f.voiced&&Number.isFinite(f.cents));
+      if(!voiced)continue;
+      const target=targets[st-1];
+      zones.push({t0:own[0].t,t1:own[own.length-1].t+CONFIG.SING_FRAME_MS/1000,settle:voiced.t,note:notes[st-1],target});
+      lo=Math.min(lo,target-tol-8);hi=Math.max(hi,target+tol+8);
+      for(const f of own){
+        if(!f.voiced||!Number.isFinite(f.cents)){frames.push(f);continue;}
+        const c=target+f.cents;
+        lo=Math.min(lo,c-6);hi=Math.max(hi,c+6);
+        frames.push({...f,cents:c});
+      }
+    }
+    if(!zones.length)return;
+    const total=Math.max(1,zones[zones.length-1].t1);
+    const step=[10,20,25,50,100,200,250,500,1000].find(n=>(hi-lo)/n<=7)||1000;
+    lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+    take={frames,zones,tol,total,lo,hi,step};
+    panel.hidden=false;labels();
+  }
+  function queue(){ if(take && !frame){frame=requestAnimationFrame(()=>{frame=0; paint();});} }
+  function context(cv,w,h){
+    const dpr=Math.min(3,window.devicePixelRatio||1), pw=Math.round(w*dpr), ph=Math.round(h*dpr);
+    if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+    const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+    g.font='11px system-ui, sans-serif';return g;
+  }
+  function paint(){
+    if(!take||panel.hidden) return;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h) return;
+    const {frames,zones,tol,total,lo,hi,step}=take;
+    const margin=12, imageH=h-35, bodyWidth=expanded?Math.min(1000000,Math.max(w,88*total+2*margin)):w;
+    get('Track').style.width=bodyWidth+'px';
+    const offset=scroll.scrollLeft, scale=(bodyWidth-2*margin)/total;
+    const x=t=>margin+t*scale-offset, y=c=>margin+imageH*(hi-c)/(hi-lo);
+    prev.disabled=offset<1;next.disabled=offset>=bodyWidth-w-1;
+    const g=context(canvas,w,h), a=context(axis,axis.clientWidth,h);
+    a.textAlign='right';a.textBaseline='middle';a.fillStyle='#a9bebd';
+    g.save();g.beginPath();g.rect(0,margin,w,imageH);g.clip();
+    for(const z of zones){
+      const x0=x(z.t0), x1=x(z.t1);
+      g.fillStyle='rgba(51,209,122,.20)';g.fillRect(x0,y(z.target+tol),x1-x0,y(z.target-tol)-y(z.target+tol));
+      g.fillStyle='rgba(189,200,203,.17)';g.fillRect(x(z.settle),margin,Math.max(0,x(Math.min(z.settle+CONFIG.SING_SETTLE_SEC,z.t1))-x(z.settle)),imageH);
+    }
+    for(let c=lo;c<=hi;c+=step){
+      g.beginPath();g.strokeStyle='rgba(234,242,241,.15)';g.lineWidth=1;g.moveTo(0,y(c));g.lineTo(w,y(c));g.stroke();
+      a.fillStyle=c===0?'#E8A33D':'#b8ccca';a.fillText((c>0?'+':'')+c+'¢',axis.clientWidth-5,y(c));
+    }
+    for(const z of zones){
+      g.beginPath();g.strokeStyle='#E8A33D';g.lineWidth=1.25;g.moveTo(x(z.t0),y(z.target));g.lineTo(x(z.t1),y(z.target));g.stroke();
+    }
+    const gap=CONFIG.SING_FRAME_MS/1000*2.5;
+    const left=(-margin+offset)/scale-gap,right=(w-margin+offset)/scale+gap;
+    let i=0,j=frames.length;
+    while(i<j){const m=(i+j)>>1;if(frames[m].t<left)i=m+1;else j=m;}
+    let prior=null;
+    g.lineWidth=1.2;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#fff';g.fillStyle='#fff';
+    g.beginPath();
+    for(;i<frames.length&&frames[i].t<=right;i++){
+      const f=frames[i];
+      if(!f.voiced||!Number.isFinite(f.cents)){prior=null;continue;}
+      const px=x(f.t),py=y(f.cents);
+      if(!prior||f.step!==prior.step||f.t-prior.t>gap){g.moveTo(px-.45,py);g.lineTo(px+.45,py);} else{g.lineTo(px,py);}
+      prior=f;
+    }
+    g.stroke();g.restore();
+    const ideal=55/scale, p=10**Math.floor(Math.log10(ideal));
+    const dt=([1,2,5,10].find(n=>n*p>=ideal)||10)*p;
+    g.textAlign='center';g.textBaseline='middle';g.fillStyle='#bfd0ce';
+    const suffix=lang().sec;
+    for(let k=Math.max(0,Math.ceil((offset-margin)/scale/dt));k*dt<=total&&x(k*dt)<w;k++){
+      const xx=x(k*dt);if(xx<10||xx>w-13)continue;
+      g.fillText(String(Math.round(k*dt*100)/100)+suffix,xx,h-10);
+    }
+  }
+  function page(dir){scroll.scrollLeft+=dir*Math.max(1,canvas.clientWidth-36);queue();}
+  prev.addEventListener('click',()=>page(-1));next.addEventListener('click',()=>page(1));
+  zoom.addEventListener('click',()=>{expanded=!expanded;scroll.scrollLeft=0;labels();});
+  scroll.addEventListener('scroll',queue,{passive:true});
+  canvas.addEventListener('pointerdown',e=>{if(!expanded||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,offset:scroll.scrollLeft};canvas.setPointerCapture(e.pointerId);});
+  canvas.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId){scroll.scrollLeft=drag.offset+drag.x-e.clientX;queue();}});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>canvas.addEventListener(n,()=>{drag=null;}));
+  window.addEventListener('resize',queue);
+  if(typeof ResizeObserver==='function') new ResizeObserver(queue).observe(get('ChartBody'));
+  return {clear,show,labels, visible:()=>!panel.hidden};
+})();
+
+
 function finishSing(){
-  if(singReviewAt !== null){ return; }
+  if(!state.singing || singPause || singStep2WaitAt !== null || singReviewAt !== null){ return; }
   const frames = singSession ? singSession.frames : [];
-  if(state.step === 2 && !scoreStep(frames, 2).enough){ return; }
+  if(state.step === 2){ pauseSingReview(); return; }
   if(state.step === 1){
-    // v1.1: 二度按確定;達標就出現「前往三度」,固定音不中斷;沒達標照舊結束這次 confirm step 1; if it reached the target the go-to-third button appears and the tone keeps sounding
+    // Stop must silence the fixed tone and the live monitor even when the second passes.
+    if(refVoice){ refVoice.stop(); refVoice = null; }
+    if(singMonitor){ singMonitor.gain.value = 0; }
+    state.playing = false;
     const s1 = scoreStep(frames, 1);
     if(s1.enough && s1.pass){
       const p1 = lrPcts([s1.inTune, s1.sharp, s1.flat])[0];
@@ -2455,24 +2684,7 @@ function finishSing(){
       return;
     }
   }
-  const result = scoreSession(frames);
-  diagStats.perf = frames.length ? singPerfStats(frames) : null; // 用按停止當下的容差算 captured with the tolerance at Stop
-  diagStats.perfTolCents = SET.tolCents;
-  diagStats.perfPass = result.enough ? result.pass : null;
-  diagStats.perfRatio = result.enough ? Math.min(result.s1.ratio, result.s2.ratio) : null;
-  diagStats.perfSteps = frames.length ? { s1: singStepReport(frames, 1), s2: singStepReport(frames, 2) } : null; // v1.2: 報告依步驟分開寫 per-step lines in the report
-  diagStats.perfStep = state.step;
-  if(state.step === 2){
-    singReviewAt = performance.now();
-    state.singLast = result;
-    renderSingResult(result);
-    updateSingUI();
-    updateReadout();
-    const back = document.getElementById('btnSingResume');
-    back.focus({preventScroll:true});
-    back.scrollIntoView({block:'nearest'});
-    return;
-  }
+  const result = saveSingDiagnostics(frames);
   const completedTrace = singTrace.slice();
   stopSing(true);
   state.singLast = result;
@@ -2483,12 +2695,51 @@ function finishSing(){
   updateReadout(); // v0.8:結果出來後才揭曉目標與誤差 reveal target/error once the result shows
 }
 
+function saveSingDiagnostics(frames){
+  const result = scoreSession(frames);
+  diagStats.perf = frames.length ? singPerfStats(frames) : null; // 用按停止當下的容差算 captured with the tolerance at Stop
+  diagStats.perfTolCents = SET.tolCents;
+  diagStats.perfPass = result.enough ? result.pass : null;
+  diagStats.perfRatio = result.enough ? Math.min(result.s1.ratio, result.s2.ratio) : null;
+  diagStats.perfSteps = frames.length ? { s1: singStepReport(frames, 1), s2: singStepReport(frames, 2) } : null; // v1.2: 報告依步驟分開寫 per-step lines in the report
+  diagStats.perfStep = state.step;
+  return result;
+}
+
+function pauseSingReview(){
+  if(!state.singing || state.step !== 2 || singReviewAt !== null){ return; }
+  singReviewAt = performance.now();
+  if(singMonitor){ singMonitor.gain.value = 0; }
+  postVL.show(singSession.frames,SET.tolCents);
+  applyLineVisibility();
+  updateSingUI();
+  document.getElementById('singReviewFeedback').scrollIntoView({block:'nearest'});
+  document.getElementById('btnSingResume').focus({preventScroll:true});
+}
+
+function confirmSingReview(){
+  if(singReviewAt === null || !state.singing || state.step !== 2){ return; }
+  const frames = singSession ? singSession.frames : [];
+  if(!scoreStep(frames,2).enough){ return; }
+  const result = saveSingDiagnostics(frames);
+  closeSingReview(true);
+  state.singLast = result;
+  renderSingResult(result);
+  postVL.show(frames,SET.tolCents);
+  applyLineVisibility();
+  updateReadout();
+  document.getElementById('singResult').scrollIntoView({block:'nearest'});
+}
+
 function resumeSingReview(){
   if(singReviewAt === null || !state.singing || state.step !== 2){ return; }
-  // Keep the same take, input and output. The time spent reading is not part of the take.
-  singStartMs += performance.now() - singReviewAt;
+  // Return to ready without collecting samples. Start excludes the full time spent reviewing and waiting.
+  singStep2WaitAt = singReviewAt;
+  singStep2ListenAt = 0;
   singReviewAt = null;
   state.singLast = null;
+  postVL.clear();
+  applyLineVisibility();
   document.getElementById('singResult').classList.remove('show');
   updateSingUI();
   updateReadout();
@@ -2526,23 +2777,33 @@ function showSingResult(ok, verdict, detail){
 }
 
 function releaseMic(){
+  ++micEpoch;
   if(singIdleTimer){ clearTimeout(singIdleTimer); singIdleTimer = null; }
   if(singStream){ singStream.getTracks().forEach(tr => tr.stop()); singStream = null; }
   micPrepping = false;
   if(typeof updateSingUI === 'function' && document.getElementById('btnSing')){ updateSingUI(); } // v2.3: 麥克風關掉後按鈕回到「開啟麥克風」 button reverts to mic-open step
 }
-document.addEventListener('visibilitychange', () => {
-  if(!document.hidden){ return; }
+function stopHiddenSinging(){
+  if(state.mode !== 'sing'){ if(activeDemo){ stopDemo(); updateTransport(); } return; }
   if(singReviewAt !== null){ closeSingReview(false); }
-  else if(!state.singing){ releaseMic(); }
-});
+  else { stopSing(false); }
+  if(ctx){
+    const old = ctx; old.onstatechange = null;
+    try{ master.disconnect(); }catch(e){}
+    ctx = null; master = null;
+    try{ Promise.resolve(old.close()).catch(() => {}); }catch(e){}
+  }
+  updateTransport();
+  updateSingUI();
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden){ stopHiddenSinging(); } });
+window.addEventListener('pagehide', stopHiddenSinging);
 function stopSing(keepMic){
+  stopDemo();
   if(singTimer){ clearInterval(singTimer); singTimer = null; }
   if(singIdleTimer){ clearTimeout(singIdleTimer); singIdleTimer = null; }
-  if(singStream){
-    if(keepMic){ singIdleTimer = setTimeout(releaseMic, 60000); } // 閒置 60 秒後關麥克風 release mic after 60 s idle
-    else { releaseMic(); }
-  }
+  if(!keepMic){ releaseMic(); }
+  else if(singStream){ singIdleTimer = setTimeout(releaseMic, 60000); }
   if(singSource){ try{ singSource.disconnect(); }catch(e){} singSource = null; }
   if(singMonitor){ try{ singMonitor.disconnect(); }catch(e){} singMonitor = null; }
   singAnalyser = null;
@@ -2557,7 +2818,8 @@ function stopSing(keepMic){
   }
   state.singing = false;
   state.playing = false;
-  singPause = false; singStep2Ready = false; singReviewAt = null;
+  singPause = false; singStep2Ready = false; singStep2ListenAt = 0; singStep2WaitAt = null; singReviewAt = null;
+  postVL.clear();
   document.getElementById('singReviewActions').style.display = 'none';
   document.getElementById('btnSing').style.display = '';
   { const bg = document.getElementById('btnSingGo'); if(bg){ bg.style.display = 'none'; } }
@@ -2567,14 +2829,16 @@ function stopSing(keepMic){
 }
 
 function singStep2Status(){
-  return t('singNowStep2')(step2Name()) + ' · ' + t(singStep2Ready ? 'singLiveListening' : 'singStep2Wait');
+  const msg = singStep2WaitAt !== null ? 'singStep2Ready' : (performance.now() < singStep2ListenAt ? 'singStep2Settling' : (singStep2Ready ? 'singLiveListening' : 'singStep2Wait'));
+  return t('singNowStep2')(step2Name()) + ' · ' + t(msg);
 }
 function updateSingUI(){
   const b = document.getElementById('btnSing');
   const live = micLive();
   // v2.3: 按鈕三態:開啟麥克風 → (準備中) → 開始唱 → 停止 three button states: open mic -> (preparing) -> start -> stop
   if(state.singing && singPause){ b.textContent = t('singRedo'); b.className = 'btn btn-ghost'; }
-  else if(state.singing){ b.textContent = state.step === 1 ? t('singConfirm1') : t('singStop'); b.className = 'btn btn-stop'; }
+  else if(singStep2WaitAt !== null){ b.textContent = t('singStart'); b.className = 'btn btn-primary'; }
+  else if(state.singing){ b.textContent = t('singStop'); b.className = 'btn btn-stop'; }
   else if(micPrepping){ b.textContent = t('micPrep'); b.className = 'btn btn-primary'; }
   else if(live){ b.textContent = t('singStart'); b.className = 'btn btn-primary'; }
   else { b.textContent = t('micOpen'); b.className = 'btn btn-primary'; }
@@ -2586,11 +2850,21 @@ function updateSingUI(){
   const reviewing = singReviewAt !== null;
   b.style.display = reviewing ? 'none' : '';
   document.getElementById('singReviewActions').style.display = reviewing ? '' : 'none';
-  document.getElementById('singReviewHint').textContent = t('singReviewStatus');
+  const provisional = reviewing ? scoreSession(singSession.frames) : null;
+  const canConfirm = !!provisional?.enough;
+  const feedback = document.getElementById('singReviewFeedback');
+  feedback.hidden = !reviewing;
+  feedback.dataset.kind = canConfirm ? (provisional.pass ? 'pass' : 'retry') : 'short';
+  const reviewStep = provisional?.s2;
+  const reviewPct = canConfirm ? lrPcts([reviewStep.inTune, reviewStep.sharp, reviewStep.flat])[0] : null;
+  document.getElementById('singReviewBadge').textContent = !reviewing ? '' : !canConfirm ? t('singReviewNeedPitch') : t(provisional.pass ? 'singReviewPass' : 'singReviewRetry')(reviewPct);
+  document.getElementById('singReviewHint').textContent = t(canConfirm ? 'singReviewStatus' : 'singReviewShort');
   document.getElementById('btnSingResume').textContent = t('singReviewBack');
-  document.getElementById('btnSingDone').textContent = t('singReviewDone');
+  const done = document.getElementById('btnSingDone');
+  done.textContent = t('singReviewDone');
+  done.disabled = !canConfirm;
   if(state.singing && state.step === 2){
-    document.getElementById('singLive').textContent = reviewing ? t('singReviewStatus') : singStep2Status();
+    document.getElementById('singLive').textContent = reviewing ? '' : singStep2Status();
   }
   if(!state.singing){
     document.getElementById('singLive').textContent = micPrepping ? t('micPrep') : (live ? t('singLiveReady') : t('singLiveNeedMic'));
@@ -2662,7 +2936,7 @@ function syncAdv(){
   document.getElementById('advRangeV').textContent='±'+SET.tolCents+' cent';
   document.getElementById('advRatioV').textContent=Math.round(SET.ratio*100)+'%';
   const sensitivity = document.getElementById('advSmooth'), choices = t('advSmoothChoices');
-  sensitivity.value = SET.smooth;
+  sensitivity.value = CONFIG.SING_SMOOTH_OPTIONS.indexOf(SET.smooth);
   sensitivity.setAttribute('aria-valuetext', choices[SET.smooth]);
   document.querySelectorAll('.sensitivity-ticks [data-smooth]').forEach(tick => {
     const value = Number(tick.dataset.smooth);
@@ -2674,7 +2948,7 @@ function onAdv(){
   SET.tolSlider1=+document.getElementById('advTolSlider1').value;
   SET.tolSlider=+document.getElementById('advTolSlider').value;
   SET.tolCents=+document.getElementById('advRange').value;
-  SET.smooth=+document.getElementById('advSmooth').value;
+  SET.smooth = CONFIG.SING_SMOOTH_OPTIONS[+document.getElementById('advSmooth').value] ?? CONFIG.SING_SMOOTH_DEFAULT;
   SET.ratio=+document.getElementById('advRatio').value/100;
   refreshSettingTexts();
   updateReadout();
@@ -2685,6 +2959,7 @@ function resetAdv(){
   updateReadout();
 }
 function refreshSettingTexts(){
+  if(singReviewAt !== null){ postVL.show(singSession.frames,SET.tolCents); applyLineVisibility(); updateSingUI(); }
   document.getElementById('txtSingInstruction').textContent=t('singInstruction');
   syncAdv();
   drawPitch();
@@ -2725,6 +3000,7 @@ function applyLang(){
   document.getElementById('btnDiagReport').textContent = t('repBtn');
   applyLineVisibility();
   updateSingUI();
+  postVL.labels();
   if(state.singLast){ renderSingResult(state.singLast); }
   document.getElementById('txtFooter1').textContent = t('footerLine1');
   document.getElementById('txtFooter2').textContent = t('footerLine2');
