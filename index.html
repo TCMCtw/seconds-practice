@@ -348,7 +348,7 @@
   <footer>
     <span id="txtFooter1"></span><br>
     <span id="txtFooter2">台灣合唱音樂中心製作 · 練唱室 Practice Room</span><br>
-    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.5.0(原型)</span><br>
+    <span style="opacity:.5;"><span id="txtVersionPrefix">App 版本：</span>v1.5.6(原型)</span><br>
     <span>© 2026 TCMC · <a href="https://creativecommons.org/licenses/by-nc/4.0/" style="color:inherit">CC BY-NC 4.0</a> · 教學使用不限收費，詳見 <a href="https://tcmctw.github.io/" style="color:inherit">tcmctw.github.io</a></span>
   </footer>
 
@@ -796,13 +796,15 @@ const CONFIG = {
   SING_LINE_DEFAULT: true,
   SING_TRACE_SEC: 8,
   SING_TRACE_MIN_VIEW: 100,
+  SING_LIVE_HALF_VIEW: 400, // Live graph only; the stopped view keeps its original scale.
+  SING_LIVE_HOLD_SEC: .60, // Up to 12 ticks, only in the live display.
   SING_RMS_MIN: 0.0003,
   SING_SMOOTH_DEFAULT: 5,  // Live pitch only.
   SING_RESULT_SMOOTH: 3,  // Keep the previous default for the result chart.
   SING_SMOOTH_OPTIONS: [5, 10],
   SING_TOLC_MIN: 5, SING_TOLC_MAX: 200, SING_TOLC_STEP: 5,
   SING_RATIO_MIN: 0.5, SING_RATIO_MAX: 0.95, SING_RATIO_STEP: 0.05,
-  APP_VERSION: 'v1.5.0',
+  APP_VERSION: 'v1.5.6',
   DIAG_MIN_FRAMES: 20,
   DIAG_QUIET_PCT: 0.5,
   DIAG_VOICE_PCT: 0.4,
@@ -2051,16 +2053,18 @@ function applyPracticeTexts(){
 let singStarting = false, micEpoch = 0;
 let micPrepping = false; // v2.3: 麥克風準備中(已要求權限、等第一個有聲 frame) mic stream requested, waiting for first non-silent frame
 function micLive(){ return !!(singStream && singStream.getAudioTracks().some(tr => tr.readyState === 'live')); }
-async function redoSecond(){
-  if(singStarting){ return; }
-  singStarting = true;
-  try{
-    stopSing(true);
-    state.singLast = null;
-    state.step = 1;
-    document.getElementById('singResult').classList.remove('show');
-    await startSingInner();
-  } finally { singStarting = false; }
+function redoSecond(){
+  if(singStarting || !state.singing || !singPause || state.step !== 1){ return; }
+  // Retrying resets step 1 without starting the reference tone or the scoring loop.
+  stopSing(true);
+  singSession = null;
+  state.singLast = null;
+  state.step = 1;
+  document.getElementById('singResult').classList.remove('show');
+  updateSingUI(); updateReadout();
+  const start = document.getElementById('btnSing');
+  start.focus({preventScroll:true});
+  start.scrollIntoView({block:'nearest'});
 }
 function singGoThird(){
   if(demoBusy || !state.singing || !singPause || state.step !== 1){ return; }
@@ -2068,6 +2072,7 @@ function singGoThird(){
   if(refVoice){ refVoice.stop(); refVoice = null; }
   state.playing = false;
   singPause = false;
+  hideStep1VoiceLine();
   state.step = 2;
   singStep2Ready = false;
   singStep2WaitAt = performance.now();
@@ -2298,6 +2303,40 @@ function pitchDisplayMedian(points, index, n){
   win.sort((a,b)=>a-b);
   return win[Math.floor(win.length/2)];
 }
+// Derived display data only. Never put held values into singTrace, the scorer,
+// diagnostics, step gates, or the frozen voice-line report.
+function livePitchDisplay(points,n,tol){
+  const out=[],win=[];
+  // Mark short, large excursions from a stable line as provisional. Use up to
+  // two following 50 ms ticks to tell a spike from a real change of pitch.
+  // These mask flags belong only to this canvas; the raw points are not edited.
+  const provisional = new Set();
+  for(let i=2;i<points.length;i++){
+    const before=points[i-2], anchor=points[i-1], p=points[i];
+    if(provisional.has(i-2)||provisional.has(i-1)||before.c===null||anchor.c===null||p.c===null)continue;
+    if(p.t-before.t>.160||Math.abs(before.c-anchor.c)>35||Math.abs(p.c-anchor.c)<80)continue;
+    let j=i+1;
+    while(j<points.length&&j<=i+1&&points[j].c!==null&&Math.abs(points[j].c-anchor.c)>=80&&points[j].t-points[j-1].t<=.080)j++;
+    const next=points[j];
+    if(!next||(next.t-points[j-1].t<=.080&&next.c!==null&&Math.abs(next.c-anchor.c)<=35)){
+      for(let k=i;k<j;k++)provisional.add(k);
+      i=j-1;
+    }
+  }
+  let last=null, lastTime=-Infinity;
+  points.forEach((p,i)=>{
+    const hidden=p.c===null||provisional.has(i);
+    const held=hidden&&last!==null&&p.t-lastTime<=CONFIG.SING_LIVE_HOLD_SEC+1e-9;
+    if(hidden&&!held){win.length=0;out.push({c:null,held:false});return;}
+    const c=held?last:p.c;
+    if(!held){last=c;lastTime=p.t;}
+    win.push(c);if(win.length>n)win.shift();
+    const ordered=win.slice().sort((a,b)=>a-b),med=ordered[Math.floor(ordered.length/2)];
+    const sameBand=(Math.abs(c)<=tol)===(Math.abs(med)<=tol);
+    out.push({c:sameBand?med:c,held});
+  });
+  return out;
+}
 function drawPitch(){
   const cv = document.getElementById('pitchCanvas');
   if(!state.showLine || !cv){ return; }
@@ -2314,8 +2353,8 @@ function drawPitch(){
   // (state.singLast set); only the graph style moves earlier.
   if(!state.singLast){
     const tol = currentTolCents();
-    const R = Math.max(CONFIG.SING_TRACE_MIN_VIEW, 1.2 * tol); // same cents scale as the revealed view
-    const y = cc => h/2 - Math.max(-R, Math.min(R, cc)) / R * (h/2 - 8);
+    const R = Math.max(CONFIG.SING_LIVE_HALF_VIEW, 1.2 * tol);
+    const y = cc => h/2 - Math.max(-R, Math.min(R, cc)) / R * (h/2 - 14);
     g.fillStyle = 'rgba(47,191,170,0.12)';
     g.fillRect(0, y(tol), w, y(-tol) - y(tol));
     g.strokeStyle = 'rgba(47,191,170,0.45)'; g.lineWidth = 1; g.setLineDash([4,4]);
@@ -2331,18 +2370,18 @@ function drawPitch(){
     if(!singTrace.length){ return; }
     const now = singTrace[singTrace.length-1].t;
     const x = tt => w - (now - tt) / CONFIG.SING_TRACE_SEC * w;
-    // Recalculate the live view from raw points so a setting change updates the line immediately.
-    // A point stays on the same side of the tolerance boundary as its raw reading.
-    const yd = (point, index) => {
-      const smoothed = pitchDisplayMedian(singTrace, index, SET.smooth);
-      return y((Math.abs(point.c) <= tol) === (Math.abs(smoothed) <= tol) ? smoothed : point.c);
-    };
+    // Rebuild on sensitivity changes. Guessed display holds are drawn faint and dashed.
+    const display=livePitchDisplay(singTrace,SET.smooth,tol);
     g.lineWidth = 3; g.lineCap = 'round';
     const yTop = y(tol), yBot = y(-tol); // y 軸向下:yTop 是上緣、yBot 是下緣 y axis points down: yTop is the upper edge
     for(let i = 1; i < singTrace.length; i++){
-      const a = singTrace[i-1], b = singTrace[i];
-      if(a.c === null || b.c === null){ continue; }
-      const x0 = x(a.t), y0 = yd(a,i-1), x1 = x(b.t), y1 = yd(b,i);
+      const a=display[i-1], b=display[i];
+      if(a.c===null||b.c===null)continue;
+      const x0=x(singTrace[i-1].t),y0=y(a.c),x1=x(singTrace[i].t),y1=y(b.c);
+      if(a.held||b.held){
+        g.save();g.strokeStyle='rgba(234,242,241,.46)';g.lineWidth=1.5;g.setLineDash([3,3]);g.lineDashOffset=x0;
+        g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke();g.restore();continue;
+      }
       const cuts = [0, 1];
       [yTop, yBot].forEach(ye => { if((y0 - ye) * (y1 - ye) < 0){ cuts.push((ye - y0) / (y1 - y0)); } });
       cuts.sort((p, q) => p - q);
@@ -2539,6 +2578,14 @@ function downloadDiagReport(){
   setTimeout(() => { b.textContent = t('repBtn'); }, 1500);
 }
 // Render the same detected frames scored by the existing sing session. Local and display-only.
+// 聲線圖每一段的名稱(二度／三度那一段是哪一段) per-segment names drawn on the chart
+function segmentName(step){
+  const en = state.lang === 'en';
+  if(step === 1) return en ? (ex().r2 === 9/8 ? 'Major 2nd' : 'Minor 2nd') : (ex().r2 === 9/8 ? '大二度' : '小二度');
+  const third = state.practice === 'maj' ? '3rd' : ((state.practice === 'min3' || state.practice === 'majmin3') ? 'min3' : 'uni');
+  if(en) return third === '3rd' ? 'Major 3rd' : (third === 'min3' ? 'Minor 3rd' : 'Unison');
+  return third === '3rd' ? '大三度' : (third === 'min3' ? '小三度' : '同音');
+}
 const postVL = (() => {
   const get = id => document.getElementById('vl'+id);
   const panel = get('Summary'), axis = get('Axis'), canvas = get('Plot'), scroll = get('Scroll');
@@ -2575,7 +2622,7 @@ const postVL = (() => {
       const voiced=own.find(f=>f.voiced&&Number.isFinite(f.cents));
       if(!voiced)continue;
       const target=targets[st-1];
-      zones.push({t0:own[0].t,t1:own[own.length-1].t+CONFIG.SING_FRAME_MS/1000,settle:voiced.t,note:notes[st-1],target});
+      zones.push({t0:own[0].t,t1:own[own.length-1].t+CONFIG.SING_FRAME_MS/1000,settle:voiced.t,note:notes[st-1],target,step:st});
       lo=Math.min(lo,target-tol-8);hi=Math.max(hi,target+tol+8);
       for(const f of own){
         if(!f.voiced||!Number.isFinite(f.cents)){frames.push(f);continue;}
@@ -2623,6 +2670,18 @@ const postVL = (() => {
     for(const z of zones){
       g.beginPath();g.strokeStyle='#E8A33D';g.lineWidth=1.25;g.moveTo(x(z.t0),y(z.target));g.lineTo(x(z.t1),y(z.target));g.stroke();
     }
+    // 每一段上方標出這一段是二度還是三度,段與段之間加一條虛線分隔
+    // Name each segment above its band and divide the segments with a dashed line.
+    g.save();g.font='bold 11px system-ui, sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle='#dfeeea';
+    zones.forEach((z,i)=>{
+      if(i>0){
+        const xs=x(z.t0);
+        if(xs>=0&&xs<=w){g.strokeStyle='rgba(234,242,241,.4)';g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(xs,margin);g.lineTo(xs,margin+imageH);g.stroke();}
+      }
+      const xs=Math.max(2,x(z.t0)+4);
+      if(xs<w-24){g.fillText(segmentName(z.step),xs,Math.max(margin+11,y(z.target+tol)-5));}
+    });
+    g.restore();
     const gap=CONFIG.SING_FRAME_MS/1000*2.5;
     const left=(-margin+offset)/scale-gap,right=(w-margin+offset)/scale+gap;
     let i=0,j=frames.length;
@@ -2659,6 +2718,22 @@ const postVL = (() => {
   return {clear,show,labels, visible:()=>!panel.hidden};
 })();
 
+// 二度（第一步）自己的一張聲線圖:同一個元件、同樣樣式,只畫二度那一段(單段時間軸)。
+// The second (step 1) gets its own voice line, same component and style, drawing only the second's segment.
+let step1Chart = false;
+function showStep1VoiceLine(){
+  if(!singSession){ step1Chart = false; return; }
+  const own = singSession.frames.filter(f => f.step === 1);
+  if(!own.some(f => f.voiced && Number.isFinite(f.cents))){ step1Chart = false; return; }
+  step1Chart = true;
+  postVL.show(own, SET.tolCents);
+  applyLineVisibility();
+}
+function hideStep1VoiceLine(){
+  if(!step1Chart) return;
+  step1Chart = false; postVL.clear(); applyLineVisibility();
+}
+
 
 function finishSing(){
   if(!state.singing || singPause || singStep2WaitAt !== null || singReviewAt !== null){ return; }
@@ -2680,6 +2755,7 @@ function finishSing(){
       singCentsNow = null;
       showSingResult(true, t('singStep1Pass')(p1), '');
       document.getElementById('singLive').textContent = t('singStep1Pass')(p1);
+      showStep1VoiceLine();
       updateSingUI();
       return;
     }
@@ -2691,6 +2767,7 @@ function finishSing(){
   singTrace = completedTrace;
   applyLineVisibility();
   renderSingResult(result);
+  if(state.step === 1){ showStep1VoiceLine(); }
   updateSingUI();
   updateReadout(); // v0.8:結果出來後才揭曉目標與誤差 reveal target/error once the result shows
 }
@@ -2820,6 +2897,7 @@ function stopSing(keepMic){
   state.playing = false;
   singPause = false; singStep2Ready = false; singStep2ListenAt = 0; singStep2WaitAt = null; singReviewAt = null;
   postVL.clear();
+  step1Chart = false;
   document.getElementById('singReviewActions').style.display = 'none';
   document.getElementById('btnSing').style.display = '';
   { const bg = document.getElementById('btnSingGo'); if(bg){ bg.style.display = 'none'; } }
@@ -2960,6 +3038,7 @@ function resetAdv(){
 }
 function refreshSettingTexts(){
   if(singReviewAt !== null){ postVL.show(singSession.frames,SET.tolCents); applyLineVisibility(); updateSingUI(); }
+  else if(step1Chart && singSession){ postVL.show(singSession.frames.filter(f => f.step === 1),SET.tolCents); applyLineVisibility(); }
   document.getElementById('txtSingInstruction').textContent=t('singInstruction');
   syncAdv();
   drawPitch();
